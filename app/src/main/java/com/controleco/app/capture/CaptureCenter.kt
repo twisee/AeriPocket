@@ -2057,15 +2057,28 @@ object CaptureCenter {
         eventTime: Long,
         channel: CaptureChannel,
     ) {
-        val sourceAt = sanitizeEventTime(eventTime, System.currentTimeMillis())
-        // 银行事件身份：同一条短信/推送重复投递共享；同分钟同额的两笔真实动账互不覆盖
+        val eventAt = sanitizeEventTime(eventTime, System.currentTimeMillis())
+        val sourceAt = ledger.completedAt ?: eventAt
+        val identityAt = if (channel == CaptureChannel.SMS && eventTime > 0) eventTime else eventAt
+        val paymentInstrument = ledger.accountLabel.takeIf { channel == CaptureChannel.SMS && ledger.cardTail != null }
+        // 短信身份用原始投递时间，保留区分同分钟同金额交易所需的精度。
         val bankIdentity = bankInstanceId(
-            ledger.sourceKey, sourceAt, ledger.type, ledger.amountCents, ledger.isRefund, ledger.cardTail,
+            ledger.sourceKey, identityAt, ledger.type, ledger.amountCents, ledger.isRefund, ledger.cardTail,
         )
         val dedupKey = dedupKeyWithIdentity(ledger.dedupKey, bankIdentity)
+        // 旧版本把这种招行短信按无尾号入账，重投时也要能找到更新前的条目。
+        val legacyIdentity = ledger.completedAt?.let {
+            bankInstanceId(ledger.sourceKey, identityAt, ledger.type, ledger.amountCents, ledger.isRefund, null)
+        }
+        val legacyKey = legacyIdentity?.let { dedupKeyWithIdentity(ledger.dedupKey, it) }
         val sameInstance = pendingDao.findByBankInstance(bankIdentity)
-        if (sameInstance != null) {
-            AppLog.d("Sms", "skip duplicate bank event #${sameInstance.id} key=$dedupKey")
+            ?: legacyIdentity?.let { pendingDao.findByBankInstance(it) }
+        val recordedKey = sameInstance?.dedupKey
+            ?: legacyKey?.takeIf {
+                pendingDao.findByDedupKey(it) != null || txDao.findIdByExternalId("NTF:$it") != null
+            }
+        if (recordedKey != null) {
+            AppLog.d("Sms", "skip duplicate bank event key=$recordedKey")
             traceCapture(
                 channel = channel,
                 packageName = ledger.sourceKey,
@@ -2078,7 +2091,7 @@ object CaptureCenter {
                 amountCents = ledger.amountCents,
                 counterparty = ledger.merchant,
                 note = ledger.note,
-                dedupKey = sameInstance.dedupKey,
+                dedupKey = recordedKey,
                 outcome = TraceOutcome.SKIPPED_DUPLICATE,
             )
             return
@@ -2206,6 +2219,7 @@ object CaptureCenter {
                 isRefund = ledger.isRefund,
                 source = TxSource.BANK,
                 bankName = ledger.bankName,
+                paymentInstrument = paymentInstrument,
                 notificationInstanceId = bankIdentity,
                 identity = bankIdentity,
             )
@@ -2335,6 +2349,7 @@ object CaptureCenter {
                 dedupKey = dedupKey,
                 rawNotificationId = rawId,
                 refundMark = if (ledger.isRefund) RefundMark.REFUND_INCOME else RefundMark.NONE,
+                paymentInstrument = paymentInstrument.orEmpty(),
                 notificationInstanceId = bankIdentity,
             ),
         )
@@ -2366,7 +2381,7 @@ object CaptureCenter {
             amountCents = ledger.amountCents,
             sourceLabel = ledger.displayLabel,
             counterparty = ledger.merchant,
-            paymentMethod = null,
+            paymentMethod = paymentInstrument,
             dedupKey = dedupKey,
             ruleName = ledger.ruleName,
             txTime = sourceAt,

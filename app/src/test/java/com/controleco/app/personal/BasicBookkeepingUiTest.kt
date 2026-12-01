@@ -10,6 +10,7 @@ import com.controleco.app.data.db.*
 import com.controleco.app.ui.AccBookNav
 import com.controleco.app.ui.eco.LocalAnimationsEnabled
 import com.controleco.app.ui.theme.*
+import com.controleco.app.util.Money
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.*
@@ -21,6 +22,7 @@ import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35],application=AccBookApp::class,qualifiers="w390dp-h844dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class BasicBookkeepingUiTest {
     @get:Rule val ui=createAndroidComposeRule<ComponentActivity>()
@@ -42,7 +44,7 @@ class BasicBookkeepingUiTest {
             CompositionLocalProvider(LocalAnimationsEnabled provides false) { AccBookNav(vm=vm) }
         } }
         waitText("首页")
-        ui.onAllNodesWithContentDescription("记一笔").assertCountEquals(0)
+        ui.onNodeWithContentDescription("记一笔").assertIsDisplayed()
         ui.onNodeWithText("流水").performClick()
         ui.onNodeWithContentDescription("记一笔").performClick()
         waitText("记一笔")
@@ -54,9 +56,15 @@ class BasicBookkeepingUiTest {
         assertEquals(TxType.EXPENSE,expense.type);assertEquals(1250L,expense.amountCents)
         // Open the native editor from the real list and change amount + merchant.
         ui.onNodeWithText("餐饮").performClick();waitText("编辑记录")
-        ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("17.80")
-        ui.onAllNodes(hasSetTextAction())[1].performTextReplacement("手动演示午餐")
-        ui.onNodeWithText("保存修改").assertIsDisplayed().performClick()
+        waitText(Money.formatYuan(1250L))
+        ui.onNodeWithContentDescription("修改金额").performClick()
+        waitText("金额计算")
+        for (key in listOf("1", "7", ".", "8")) ui.onNodeWithText(key).performScrollTo().assertIsDisplayed().performClick()
+        ui.onNodeWithText(Money.symbol + "17.8").assertExists()
+        ui.onNodeWithText("确认金额").performScrollTo().assertIsDisplayed().performClick()
+        waitText(Money.formatYuan(1780L))
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("手动演示午餐")
+        ui.onNodeWithText("保存修改").assertIsDisplayed().assertIsEnabled().performClick()
         waitFor { runBlocking { dao.getById(expense.id)?.amountCents==1780L } }
         waitText("手动演示午餐")
         ui.onNodeWithContentDescription("记一笔").performClick();waitText("记一笔")

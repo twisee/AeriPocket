@@ -6,32 +6,61 @@
       "threshold": 0,
       "atlas": "pose_0.png",
       "response": "新的一月，慢慢安排就好。",
-      "minBudgetPercent": 0
+      "minBudgetPercent": 0,
+      "photo": {
+        "height": 1.12,
+        "maxWidth": 1.85,
+        "offsetX": 0.048,
+        "offsetY": 0.168
+      }
     },
     {
       "threshold": 25,
       "atlas": "pose_25.png",
       "response": "好好吃饭，也记得照顾预算。",
-      "minBudgetPercent": 20
+      "minBudgetPercent": 20,
+      "photo": {
+        "height": 0.88,
+        "maxWidth": 1.16,
+        "offsetX": 0,
+        "offsetY": 0.005
+      }
     },
     {
       "threshold": 50,
       "atlas": "pose_50_upper_body.png",
       "response": "停下来看看账本，再安排接下来的花销。",
-      "fitVisibleBounds": true,
-      "minBudgetPercent": 40
+      "minBudgetPercent": 40,
+      "photo": {
+        "height": 0.96,
+        "maxWidth": 1.45,
+        "offsetX": -0.028,
+        "offsetY": 0
+      }
     },
     {
       "threshold": 75,
       "atlas": "pose_75.png",
       "response": "嗯……这笔真的需要现在买吗？",
-      "minBudgetPercent": 60
+      "minBudgetPercent": 60,
+      "photo": {
+        "height": 0.81,
+        "maxWidth": 1.26,
+        "offsetX": 0,
+        "offsetY": 0
+      }
     },
     {
       "threshold": 100,
       "atlas": "pose_100.png",
       "response": "先歇一下，一起看看剩下的预算吧。",
-      "minBudgetPercent": 80
+      "minBudgetPercent": 80,
+      "photo": {
+        "height": 0.92,
+        "maxWidth": 1.18,
+        "offsetX": 0.02,
+        "offsetY": 0
+      }
     }
   ]
 }

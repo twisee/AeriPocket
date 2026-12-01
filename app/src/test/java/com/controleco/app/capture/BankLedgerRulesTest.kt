@@ -7,6 +7,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * 银行动账解析测试（短信与银行 App 推送共用 BankLedgerRules）。
@@ -34,6 +36,33 @@ class BankLedgerRulesTest {
         assertTrue(BankLedgerRules.isBankSender("+86 95555"))
         assertFalse(BankLedgerRules.isBankSender("10690329012345"))
         assertFalse(BankLedgerRules.isBankSender("13800138000"))
+    }
+
+    @Test
+    fun `cmb completed debit with an earlier authorization yields an expense and its card and merchant`() {
+        val receivedAt = localMillis(2026, 11, 28, 19, 5)
+        val ledger = BankLedgerRules.parse(cmbCompletedDebitSms, "SMS:招商银行", "短信", receivedAt)!!
+        assertEquals(TxType.EXPENSE, ledger.type)
+        assertEquals(3023L, ledger.amountCents)
+        assertEquals("招商银行", ledger.bankName)
+        assertEquals("4837", ledger.cardTail)
+        assertEquals("招商银行(4837)", ledger.accountLabel)
+        assertEquals("EXAMPLE*EXAMPLE ONE\\CENTRAL TOWER SHOP", ledger.merchant)
+        assertEquals(localMillis(2026, 11, 28, 18, 52), ledger.completedAt)
+    }
+
+    @Test
+    fun `cmb debit sent shortly after new year retains the prior year completion date`() {
+        val body = cmbCompletedDebitSms.replace("11月28日18:52", "12月31日23:52")
+            .replace("11月27日23:18", "12月30日23:18")
+        val ledger = BankLedgerRules.parse(body, "SMS:招商银行", "短信", localMillis(2027, 1, 1, 0, 5))!!
+        assertEquals(localMillis(2026, 12, 31, 23, 52), ledger.completedAt)
+    }
+
+    @Test
+    fun `cmb preauthorization alone is not a completed debit`() {
+        val body = "【招商银行】您账户4837于11月27日23:18在EXAMPLE*EXAMPLE ONE完成预授权人民币30.23"
+        assertNull(BankLedgerRules.parse(body, "SMS:招商银行", "短信", smsTime))
     }
 
     // ---------- 支出 ----------
@@ -301,3 +330,9 @@ class BankLedgerRulesTest {
         assertNotEquals(sms.dedupKey, mms.dedupKey)
     }
 }
+
+// 公开回归样本用合成尾号与商户，保留短信模板、符号和时间结构。
+internal const val cmbCompletedDebitSms = """【招商银行】您账户4837于11月28日18:52在EXAMPLE*EXAMPLE ONE\CENTRAL TOWER SHOP完成扣款人民币30.23（交易预授权时间11月27日23:18）"""
+
+internal fun localMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+    LocalDateTime.of(year, month, day, hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

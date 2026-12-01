@@ -261,6 +261,7 @@ fun EcoAutoMoney(
     fitText: String = text,
     suffix: String = "",
     suffixStyle: SpanStyle = SpanStyle(),
+    richValue: androidx.compose.ui.text.AnnotatedString? = null,
 ) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
@@ -271,14 +272,14 @@ fun EcoAutoMoney(
         } else {
             with(density) { available.toPx() }
         }
-        val richText = remember(text, suffix, suffixStyle) {
+        val richText = richValue ?: remember(text, suffix, suffixStyle) {
             buildAnnotatedString {
                 append(text)
                 if (suffix.isNotEmpty()) withStyle(suffixStyle) { append(suffix) }
             }
         }
         // 量字号用“最终值 + 后缀”：滚动时只量一次，后缀的小字号也计入宽度
-        val fitRichText = remember(fitText, suffix, suffixStyle) {
+        val fitRichText = richValue ?: remember(fitText, suffix, suffixStyle) {
             buildAnnotatedString {
                 append(fitText)
                 if (suffix.isNotEmpty()) withStyle(suffixStyle) { append(suffix) }

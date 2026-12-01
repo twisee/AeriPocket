@@ -188,6 +188,16 @@ class CaptureDefaultsTest {
     }
 
     @Test
+    fun `平台详情优先于渠道默认并兼容旧分类`() {
+        val preset = categories + cat(10, "通讯", TxType.EXPENSE) + cat(11, "日常", TxType.EXPENSE)
+        assertEquals(10L, CaptureDefaults.categorySuggestionId(preset, TxType.EXPENSE, "京东商城", "手机话费充值"))
+        assertEquals(11L, CaptureDefaults.categorySuggestionId(preset, TxType.EXPENSE, "校内超市", ""))
+        assertEquals(12L, CaptureDefaults.categorySuggestionId(categories + cat(12, "居住", TxType.EXPENSE),
+            TxType.EXPENSE, "微信支付", "话费充值"))
+        assertEquals(6L, CaptureDefaults.categorySuggestionId(categories, TxType.EXPENSE, "校内超市", "公交乘车"))
+    }
+
+    @Test
     fun `普通收入不能从遗留学习规则或首项兜底进入退款分类`() {
         val onlyRefund = listOf(cat(8, "退款", TxType.INCOME))
         assertNull(CaptureDefaults.categoryId(onlyRefund, TxType.INCOME, "瑞幸咖啡"))

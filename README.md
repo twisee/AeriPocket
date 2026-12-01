@@ -31,15 +31,15 @@
 
 ## 安装与升级
 
-Android 8.0及以上。在 [Releases](https://github.com/twisee/AeriPocket/releases/latest) 下载 `AeriPocket-1.6.6.apk`。本次[更新说明](docs/releases/1.6.6.md)。
+Android 8.0及以上。最新版安装包为 `AeriPocket-1.6.7.apk`。[下载页](https://github.com/twisee/AeriPocket/releases/latest) · [更新说明](docs/releases/1.6.7.md)
 
-正式版 1.6.6 沿用包名 `com.twisee.wallet.eco` 和相同签名，可直接覆盖同签名的旧版。保持包名是为了延续原账本与系统权限。卸载应用会清除本地数据，请勿先卸载。CSV可用于查看与迁移，不是本应用完整恢复备份。
+正式版 1.6.7 沿用包名 `com.twisee.wallet.eco` 和相同签名，可直接覆盖同签名的旧版并保留本地账本。卸载应用会清除本地数据，请勿先卸载。CSV可用于查看与迁移，不是本应用完整恢复备份。
 
 自动联网检查更新当前关闭，通过本仓库Releases获取更新。不要安装原版ControlECO的更新包来升级AeriPocket。
 
 ## 本地构建
 
-需要JDK17、Android SDK35 / Build Tools35.0.0，设置ANDROID_HOME或本机 `local.properties`。仓库Wrapper为Gradle8.10.2，本次发布在Gradle8.9下验证。
+需要 JDK 17、Android SDK 35 和 Build Tools 35.0.0。通过 `ANDROID_HOME` 或本机 `local.properties` 指向 SDK。使用仓库自带的 Gradle 8.10.2 Wrapper 构建。
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest :app:assembleRelease

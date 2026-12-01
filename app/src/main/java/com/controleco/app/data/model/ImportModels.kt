@@ -1,7 +1,13 @@
 package com.controleco.app.data.model
 
+import com.controleco.app.capture.MerchantRules
+import com.controleco.app.data.db.CategoryEntity
+import com.controleco.app.data.db.CategoryRules
+import com.controleco.app.data.db.MerchantRuleEntity
+import com.controleco.app.data.db.RefundCategory
 import com.controleco.app.data.db.RefundMark
 import com.controleco.app.data.db.TxType
+import com.controleco.app.util.CategoryGuesser
 
 /** 账单来源（阶段一：CSV 导出文件；后续阶段扩展通知、短信等） */
 enum class BillSource(val displayName: String) {
@@ -23,6 +29,15 @@ data class ImportedBillRow(
     val refundMark: RefundMark = RefundMark.NONE,
     val refundedCents: Long = 0,
 )
+
+internal fun ImportedBillRow.resolveCategoryId(categories: List<CategoryEntity>, rules: List<MerchantRuleEntity>): Long? {
+    if (refundMark == RefundMark.REFUND_INCOME) return RefundCategory.incomeCategoryId(categories)
+    return MerchantRules.categoryIdFrom(rules, categories, type, counterparty, note)
+        ?: CategoryGuesser.findCategory(categories, type, guessedCategoryName)
+            ?.takeUnless { CategoryRules.isRefundIncome(it.type, it.name) }?.id
+        ?: categories.firstOrNull { it.type == type && CategoryRules.isFallbackName(it.name) }?.id
+        ?: categories.firstOrNull { it.type == type && !CategoryRules.isRefundIncome(it.type, it.name) }?.id
+}
 
 /** 一个账单文件的解析结果 */
 data class ParsedBill(

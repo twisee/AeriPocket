@@ -435,7 +435,7 @@ private fun MainScaffold(
                             selectPage(1)
                         }
                     },
-                    onOpenOverview = { selectPage(2) },
+                    onQuickAdd = onQuickAdd,
                     onEditTransaction = onEditTransaction,
                     onOpenAccount = onOpenAccount,
                     onOpenImport = onOpenImport,
@@ -491,7 +491,7 @@ private fun TabPage(
     ledgerEntryToken: Int,
     ledgerEntryDay: java.time.LocalDate?,
     onOpenLedger: (java.time.YearMonth, java.time.LocalDate?) -> Unit,
-    onOpenOverview: () -> Unit,
+    onQuickAdd: () -> Unit,
     onEditTransaction: (Long) -> Unit,
     onOpenAccount: () -> Unit,
     onOpenImport: () -> Unit,
@@ -503,7 +503,7 @@ private fun TabPage(
     onOpenSpendingTrend: () -> Unit,
 ) {
     when (tab) {
-        0 -> com.controleco.app.ui.personal.PersonalHomeScreen(vm, onOpenOverview)
+        0 -> com.controleco.app.ui.personal.PersonalHomeScreen(vm, onQuickAdd)
         1 -> TransactionListScreen(
             vm = vm,
             onEditTransaction = onEditTransaction,

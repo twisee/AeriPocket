@@ -1,6 +1,7 @@
 package com.controleco.app.csv
 
 import com.controleco.app.data.db.RefundMark
+import com.controleco.app.data.db.RefundCategory
 import com.controleco.app.data.db.TxType
 import com.controleco.app.data.model.BillSource
 import com.controleco.app.data.model.ImportedBillRow
@@ -124,7 +125,8 @@ object BillParsers {
                 note = note,
                 payMethod = cell(iPayMethod),
                 externalId = cell(iTxnId).ifEmpty { null },
-                guessedCategoryName = CategoryGuesser.guess("$counterparty $goods"),
+                guessedCategoryName = if (mark == RefundMark.REFUND_INCOME) RefundCategory.NAME
+                    else CategoryGuesser.guess(type, counterparty, goods.ifBlank { note }),
                 refundMark = mark,
                 refundedCents = if (type == TxType.EXPENSE) {
                     if (mark == RefundMark.REFUNDED_EXPENSE) amount else extractRefundAmount(status)?.coerceIn(0, amount) ?: 0
@@ -234,8 +236,9 @@ object BillParsers {
             val counterparty = cell(iCounterparty)
             val note = cell(iNote).ifEmpty { goods }
             val categoryText = if (iCategory >= 0) cell(iCategory) else ""
-            val guessed = CategoryGuesser.fromAlipayCategory(categoryText)
-                ?: CategoryGuesser.guess("$counterparty $goods")
+            val guessed = if (mark == RefundMark.REFUND_INCOME) RefundCategory.NAME
+                else CategoryGuesser.fromAlipayCategory(categoryText, type)
+                    ?: CategoryGuesser.guess(type, counterparty, goods.ifBlank { note })
             parsed += ImportedBillRow(
                 type = type,
                 amountCents = amount,

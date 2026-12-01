@@ -167,6 +167,13 @@ class BillParsersTest {
     }
 
     @Test
+    fun `wechat import reads service clues even for a marketplace merchant`() {
+        val csv = wechatCsv.replace("\"沙县小吃(XX店)\",沙县小吃", "京东商城,手机话费充值")
+        val row = BillParsers.parse(csv.toByteArray(Charsets.UTF_8))!!.rows.first()
+        assertEquals("通讯", row.guessedCategoryName)
+    }
+
+    @Test
     fun `parse wechat 2026 xlsx`() {
         val bill = BillParsers.parse(buildWechatXlsx())!!
         assertEquals(BillSource.WECHAT, bill.source)
@@ -200,7 +207,7 @@ class BillParsersTest {
         assertEquals(TxType.INCOME, r3.type)
         assertEquals(4540L, r3.amountCents)
         assertEquals(RefundMark.REFUND_INCOME, r3.refundMark)
-        assertEquals("购物", r3.guessedCategoryName)   // 退款对方含"拼多多"
+        assertEquals("退款", r3.guessedCategoryName)
 
         // 部分退款对：支出保持普通（净支出 31.26 由用户在明细中自行理解），退款额单独成收入
         assertEquals(RefundMark.NONE, bill.rows[4].refundMark)

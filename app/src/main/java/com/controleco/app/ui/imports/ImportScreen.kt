@@ -69,6 +69,7 @@ import com.controleco.app.data.db.TxType
 import com.controleco.app.data.model.BillSource
 import com.controleco.app.data.model.ImportCommitResult
 import com.controleco.app.data.model.ImportedBillRow
+import com.controleco.app.data.model.resolveCategoryId
 import com.controleco.app.data.model.ParsedBill
 import com.controleco.app.ui.common.EcoIcons
 import com.controleco.app.ui.common.formatTimestamp
@@ -97,6 +98,8 @@ fun ImportScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     val error by vm.importError.collectAsStateWithLifecycle()
     val done by vm.importDone.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val merchantRules by vm.merchantRules.collectAsStateWithLifecycle()
 
     var accountId by remember { mutableStateOf<Long?>(null) }
     var parsing by remember { mutableStateOf(false) }
@@ -152,6 +155,11 @@ fun ImportScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 )
                 b != null -> ImportPreviewStage(
                     bill = b,
+                    categoryName = { row ->
+                        val id = row.resolveCategoryId(categories, merchantRules)
+                        categories.firstOrNull { it.id == id }?.name
+                            ?: if (row.refundMark == RefundMark.REFUND_INCOME) RefundCategory.NAME else row.guessedCategoryName
+                    },
                     accounts = accounts,
                     accountId = accountId,
                     error = error,
@@ -378,6 +386,7 @@ private fun ImportParsingStage() {
 @Composable
 private fun ImportPreviewStage(
     bill: ParsedBill,
+    categoryName: (ImportedBillRow) -> String,
     accounts: List<AccountEntity>,
     accountId: Long?,
     error: String?,
@@ -437,7 +446,7 @@ private fun ImportPreviewStage(
                 EcoRowDivider(inset = 14.dp)
                 Column {
                     previewRows.forEachIndexed { index, row ->
-                        ImportPreviewRow(row = row)
+                        ImportPreviewRow(row = row, categoryName = categoryName(row))
                         if (index != previewRows.lastIndex) EcoRowDivider(inset = 14.dp)
                     }
                 }
@@ -465,13 +474,12 @@ private fun ImportPreviewStage(
 }
 
 @Composable
-private fun ImportPreviewRow(row: ImportedBillRow) {
+private fun ImportPreviewRow(row: ImportedBillRow, categoryName: String) {
     val c = MaterialTheme.eco
     val detail = buildString {
         append(row.note.ifBlank { row.goods }.ifBlank { "-" })
         append(" → ")
-        // 退款收入入库时固定归「退款」分类（不按商户名猜），预览按同一口径显示
-        append(if (row.refundMark == RefundMark.REFUND_INCOME) RefundCategory.NAME else row.guessedCategoryName)
+        append(categoryName)
         if (row.refundMark != RefundMark.NONE) {
             append(" ｜")
             append(if (row.refundMark == RefundMark.REFUND_INCOME) "退款记录" else "已退款")

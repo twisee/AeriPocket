@@ -49,13 +49,8 @@ internal object CaptureDefaults {
         learnedRules: List<MerchantRuleEntity> = emptyList(),
     ): Long? {
         MerchantRules.categoryIdFrom(learnedRules, categories, type, counterparty, note)?.let { return it }
-        // 商户优先；商户未知或只是平台名时，备注仍可能包含实际商品/服务线索。
-        for (hint in listOf(counterparty, note)) {
-            val guessed = CategoryGuesser.guess(hint)
-            if (guessed == "其他") continue
-            categories.firstOrNull { it.type == type && it.name == guessed }?.id?.let { return it }
-        }
-        return null
+        return CategoryGuesser.guesses(type, counterparty, note)
+            .firstNotNullOfOrNull { CategoryGuesser.findCategory(categories, type, it)?.id }
     }
 
     /**

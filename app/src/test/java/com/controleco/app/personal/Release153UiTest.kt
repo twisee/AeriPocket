@@ -162,6 +162,42 @@ class Release153UiTest {
         assertEquals(LocalDate.now(),result.toLocalDate())
     }
 
+    @Test fun editAmountCalculatorUsesCurrentAmountAndAppliesOnlyConfirmedResults() {
+        val (vm, food, account) = ready()
+        val id = runBlocking {
+            app.db.transactionDao().insert(TransactionEntity(type = TxType.EXPENSE, amountCents = 3500,
+                categoryId = food, accountId = account, timestamp = System.currentTimeMillis()))
+        }
+        var returned = false
+        content { EditTransactionScreen(vm, id) { returned = true } }
+        text("¥35.00")
+
+        ui.onNodeWithContentDescription("修改金额").performClick()
+        ui.onNodeWithText("金额计算").assertIsDisplayed()
+        ui.onNodeWithContentDescription("9").performClick()
+        ui.onNodeWithText("¥9").assertIsDisplayed()
+        ui.onNodeWithContentDescription("关闭").performClick()
+        ui.onNodeWithText("¥35.00").assertIsDisplayed()
+
+        ui.onNodeWithContentDescription("修改金额").performClick()
+        ui.onNodeWithContentDescription("加").performClick()
+        ui.onNodeWithText("确认金额").performClick()
+        ui.onNodeWithText("请补全算式").assertIsDisplayed()
+        ui.onNodeWithContentDescription("1").performClick()
+        ui.onNodeWithContentDescription("2").performClick()
+        ui.onNodeWithContentDescription("乘").performClick()
+        ui.onNodeWithContentDescription("2").performClick()
+        ui.onNodeWithText("¥59.00").assertIsDisplayed()
+        ui.onNodeWithText("确认金额").performClick()
+        ui.onNodeWithText("金额计算").assertDoesNotExist()
+        ui.onNodeWithText("¥59.00").assertIsDisplayed()
+        assertEquals(3500L, runBlocking { app.db.transactionDao().getById(id)!!.amountCents })
+
+        ui.onNodeWithText("保存修改").performClick()
+        waitFor { returned }
+        assertEquals(5900L, runBlocking { app.db.transactionDao().getById(id)!!.amountCents })
+    }
+
     @Test fun editingAnotherMerchantUsesItsRuleButOpeningAnExceptionDoesNot() {
         val (vm,food,account)=ready()
         val categories=runBlocking { app.db.categoryDao().getAll() }

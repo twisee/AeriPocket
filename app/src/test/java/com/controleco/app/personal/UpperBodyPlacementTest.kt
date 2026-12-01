@@ -12,39 +12,27 @@ import org.robolectric.annotation.*
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UpperBodyPlacementTest {
-    @Test fun upperBodyKeepsVisibleArtWithinNarrowAndWideScreens() {
-        val atlas = ActorAtlas.load(RuntimeEnvironment.getApplication(), "characters/aerith/pose_50_upper_body.png", true)
-        val bounds = requireNotNull(atlas.visibleBounds)
-        for (density in listOf(1f, 2.75f)) for (widthDp in listOf(320f, 390f, 480f)) {
-            val width = widthDp * density
-            val height = 566f * density
-            val placement = atlas.placement(width, height, 50, false, 12f * density, 8f * density)
-            val left = placement.left + bounds.first.toFloat() * placement.side / atlas.frameWidth
-            val right = placement.left + (bounds.last + 1f) * placement.side / atlas.frameWidth
-            assertTrue("Notebook/braid left margin", left >= 12f * density - 2)
-            assertTrue("Notebook/braid right margin", right <= width - 12f * density + 2)
-            assertTrue("Head remains inside scene", placement.top >= 0)
-            assertEquals(height - 8f * density, (placement.top + placement.side).toFloat(), 1f)
-        }
-    }
-    @Test fun blinkingKeepsTheBodyAnchorAndScaleStable() {
-        val atlas = ActorAtlas.load(RuntimeEnvironment.getApplication(), "characters/aerith/pose_50_upper_body.png", true)
-        val open = atlas.placement(390f, 566f, 50, false, 12f, 8f)
-        val closed = atlas.placement(390f, 566f, 50, true, 12f, 8f)
-        assertEquals(open.side, closed.side)
-        assertEquals(open.top, closed.top)
-        val openAnchor = open.left + atlas.openAnchor * open.side / atlas.frameWidth
-        val closedAnchor = closed.left + atlas.closedAnchor * closed.side / atlas.frameWidth
-        assertEquals(openAnchor, closedAnchor, 1f)
-    }
-    @Test fun otherStagesKeepTheirExistingPlacement() {
-        for (stage in listOf(0, 25, 75, 100)) {
-            val atlas = ActorAtlas.load(RuntimeEnvironment.getApplication(), "characters/aerith/pose_$stage.png")
-            assertNull(atlas.visibleBounds)
-            for (closed in listOf(false, true)) {
-                val expected = actorPlacement(390f, 566f, 0f, stage, atlas.frameWidth,
-                    atlas.openAnchor, atlas.closedAnchor, closed, 0f, 0f)
-                assertEquals(expected, atlas.placement(390f, 566f, stage, closed, 12f, 8f))
+    @Test fun photoFramingKeepsItsAnchorsAcrossScreenSizesAndBothEyeFrames() {
+        val context = RuntimeEnvironment.getApplication()
+        val pack = context.assets.open("characters/aerith/pack.json").bufferedReader().use { org.json.JSONObject(it.readText()) }
+        val poses = pack.getJSONArray("poses")
+        for (i in 0 until poses.length()) {
+            val pose = poses.getJSONObject(i)
+            val atlas = ActorAtlas.load(context, "characters/aerith/" + pose.getString("atlas"))
+            val config = pose.getJSONObject("photo")
+            val framing = PhotoFraming(config.getDouble("height").toFloat(), config.getDouble("maxWidth").toFloat(),
+                config.getDouble("offsetX").toFloat(), config.getDouble("offsetY").toFloat())
+            for (width in listOf(256f, 326f, 416f)) {
+                val height = 462f
+                val open = atlas.placement(width, height, framing, false)
+                val closed = atlas.placement(width, height, framing, true)
+                assertEquals(open.top, closed.top)
+                assertEquals(open.side, closed.side)
+                assertEquals(height * (1 + framing.offsetY), (open.top + open.side).toFloat(), 1f)
+                assertEquals(width * (.5f + framing.offsetX), open.left + open.side / 2f, 1f)
+                assertEquals(open.left + atlas.openAnchor * open.side / atlas.frameWidth,
+                    closed.left + atlas.closedAnchor * closed.side / atlas.frameWidth, 1f)
+                if (i == 1 || i == 4) assertEquals(open, closed)
             }
         }
     }

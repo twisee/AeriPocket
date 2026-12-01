@@ -1,6 +1,10 @@
 package com.controleco.app.ui.personal
 
 import androidx.compose.animation.core.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -14,10 +18,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -53,18 +54,18 @@ private class TapReward(val origin: Offset) {
 
 /** 展示层只读 ECO 的预算数据；角色包与账本逻辑独立。 */
 @Composable
-fun PersonalHomeScreen(vm: LedgerViewModel, onOverview: () -> Unit) {
+fun PersonalHomeScreen(vm: LedgerViewModel, onQuickAdd: () -> Unit) {
     val spent by vm.homeSpent.collectAsStateWithLifecycle()
     val budget by vm.monthlyBudgetCents.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     val period by vm.currentPeriod.collectAsStateWithLifecycle()
     val remainingDaily = spent?.let { Budget.compute(budget, it, today, period = period)?.suggestedDailyCents }
-    PersonalHome(spent, budget, remainingDaily, onOverview)
+    PersonalHome(spent, budget, remainingDaily, period.start.monthValue, onQuickAdd)
 }
 
 @Composable
-internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = null, onOverview: () -> Unit) {
-    val c = MaterialTheme.eco
+internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = null, month: Int = java.time.LocalDate.now().monthValue, onQuickAdd: () -> Unit) {
+    val dark = MaterialTheme.eco.isDark
     val context = LocalContext.current
     val motion = LocalAnimationsEnabled.current
     val lifecycle = LocalLifecycleOwner.current
@@ -78,8 +79,11 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
         (0 until poses.length()).associate { i ->
             poses.getJSONObject(i).let {
                 val poseId = it.getInt("threshold")
+                val photo = it.getJSONObject("photo")
                 poseId to ActorPoseSpec("characters/aerith/" + it.getString("atlas"),
-                    it.optBoolean("fitVisibleBounds", false), it.optInt("minBudgetPercent", poseId))
+                    it.optInt("minBudgetPercent", poseId),
+                    PhotoFraming(photo.getDouble("height").toFloat(), photo.getDouble("maxWidth").toFloat(),
+                        photo.getDouble("offsetX").toFloat(), photo.getDouble("offsetY").toFloat()))
             }
         }
     }
@@ -89,7 +93,7 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
     var atlas by remember { mutableStateOf<ActorAtlas?>(null) }
     var displayedStage by remember { mutableIntStateOf(0) }
     var sceneSize by remember { mutableStateOf(IntSize.Zero) }
-    val density = LocalDensity.current
+
     val enter = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var idleBlink by remember { mutableStateOf(false) }
@@ -103,7 +107,7 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
     val rewards = remember { mutableStateListOf<TapReward>() }
     val rewardJobs = remember { mutableSetOf<Job>() }
     val rewardText = rememberTextMeasurer().measure("+1￥", TextStyle(
-        color = Color(0xFF945B70), fontSize = 22.sp, fontWeight = FontWeight.Medium))
+        color = if (displayedStage == 100) Color(0xFFFCE29C) else Color(0xFFA45E73), fontSize = 22.sp, fontWeight = FontWeight.Medium))
     val pressScale by animateFloatAsState(if (pressed && motion) .965f else 1f,
         animationSpec = tween(if (pressed) 90 else 220, easing = FastOutSlowInEasing), label = "character-press")
     val blink = idleBlink || responseBlink
@@ -148,7 +152,7 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
             } else progress.snapTo(target)
         }
     }
-    LaunchedEffect(spent, motion) {
+    LaunchedEffect(spent, budget, motion) {
         if (spent == null) return@LaunchedEffect
         if (motion) {
             amountProgress.snapTo(0f)
@@ -159,9 +163,9 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
         if (spent == null) return@LaunchedEffect
         val loaded = cache[stage] ?: withContext(Dispatchers.IO) {
             val pose = paths.getValue(stage)
-            ActorAtlas.load(context, pose.path, pose.fitVisibleBounds)
+            ActorAtlas.load(context, pose.path)
         }.also { cache[stage] = it }
-        if (atlas === loaded) return@LaunchedEffect
+        if (atlas === loaded) { enter.snapTo(1f); return@LaunchedEffect }
         if (motion && atlas != null) enter.animateTo(0f, tween(160))
         atlas = loaded
         displayedStage = stage
@@ -185,89 +189,162 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
             }
         }
     }
-    Box(Modifier.fillMaxSize().padding(bottom = 78.dp).navigationBarsPadding().background(c.paper)) {
-        Canvas(Modifier.fillMaxSize().padding(top = 200.dp).onSizeChanged { sceneSize = it }.semantics {
-                contentDescription = if (atlas == null) "正在读取角色" else "爱丽丝，预算使用阶段 $displayedStage%"
-                if (atlas == null) disabled()
-                onClick("与爱丽丝互动") {
-                    respond(Offset(sceneSize.width * .65f, sceneSize.height * .35f), semanticClick = true)
-                    atlas != null
+    val palette = palettes.getValue(stage)
+    val transition = tween<Color>(if (motion) 380 else 0)
+    val wellA by animateColorAsState(palette.top, transition, label = "photo-top")
+    val wellB by animateColorAsState(palette.bottom, transition, label = "photo-bottom")
+    val surface = if (dark) MaterialTheme.eco.surface else Color(0xFFFFFDF9)
+    val ink = if (dark) MaterialTheme.eco.ink else Color(0xFF221C16)
+    val muted = if (dark) MaterialTheme.eco.muted else Color(0xFF7E7366)
+    val frame = RoundedCornerShape(22.dp)
+    val well = RoundedCornerShape(14.dp)
+    val border = Color(0xFF2B241E)
+    Box(Modifier.fillMaxSize().clipToBounds().background(if (dark) MaterialTheme.eco.paper else Color(0xFFF3EFE7))) {
+        Canvas(Modifier.fillMaxSize()) {
+            val step = 16.dp.toPx()
+            var y = step / 2
+            while (y < size.height) {
+                var x = step / 2
+                while (x < size.width) {
+                    drawCircle(Color(0xFF4A3D2E).copy(alpha = .085f), 1.dp.toPx(), Offset(x, y))
+                    x += step
                 }
-            }
-            .pointerInput(atlas, motion, interactive) {
-                if (atlas != null && interactive) detectTapGestures(
-                    onPress = {
-                        if (motion) {
-                            pressJob?.cancel()
-                            val generation = ++pressGeneration
-                            pressed = true
-                            try {
-                                coroutineScope {
-                                    val minimumHold = launch { delay(80) }
-                                    if (tryAwaitRelease()) minimumHold.join() else minimumHold.cancel()
-                                }
-                            } finally { if (pressGeneration == generation) pressed = false }
-                        } else tryAwaitRelease()
-                    },
-                    onTap = { respond(it) })
-            }
-            .testTag("homeCharacter")) {
-            drawRect(Brush.verticalGradient(listOf(c.paper, c.surfaceInset)))
-            val current = atlas
-            if (current != null) {
-                val place = current.placement(size.width, size.height, displayedStage, blink, 12.dp.toPx(), 8.dp.toPx())
-                // One complete original frame, without local eye overlays or frame blending.
-                scale(pressScale.coerceIn(.965f, 1f), pivot = Offset(size.width / 2, (place.top + place.side).toFloat())) {
-                    drawImage(current.image, srcOffset = IntOffset(if (blink) current.frameWidth else 0, 0),
-                        srcSize = IntSize(current.frameWidth, current.image.height), dstOffset = IntOffset(place.left, place.top),
-                        dstSize = IntSize(place.side, place.side), alpha = enter.value, filterQuality = FilterQuality.Medium)
-                }
-                for (reward in rewards) {
-                    val p = reward.progress.value
-                    val alpha = (p / .1f).coerceAtMost(1f) * ((1f - p) / .4f).coerceAtMost(1f)
-                    val x = (reward.origin.x - rewardText.size.width / 2).coerceIn(0f, (size.width - rewardText.size.width).coerceAtLeast(0f))
-                    drawText(rewardText, topLeft = Offset(x, (reward.origin.y - 16.dp.toPx() - p * 78.dp.toPx()).coerceAtLeast(0f)), alpha = alpha)
-                }
+                y += step
             }
         }
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 28.dp, vertical = 14.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("AeriPocket", color = c.ink, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 93.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("AeriPocket", color = if (dark) ink else Color(0xFF261F19), fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
+                Text("${month} 月账期", modifier = Modifier.background(surface.copy(alpha = .84f), CircleShape)
+                    .border(1.dp, border.copy(alpha = .10f), CircleShape).padding(horizontal = 11.dp, vertical = 4.dp),
+                    color = if (dark) muted else Color(0xFF6E6153), fontWeight = FontWeight.Medium, fontSize = 11.5.sp)
             }
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(if (spent == null) "—" else if (budget <= 0) "未设置" else "${(progress.value * 100).toInt()}%",
-                    color = c.ink, fontSize = if (budget > 0) 49.sp else 32.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
-                Spacer(Modifier.width(10.dp))
-                Text(if (budget > 0) "已用" else "月预算", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
-                if (remainingDaily != null) {
-                    Spacer(Modifier.weight(1f).widthIn(min = 6.dp))
-                    EcoAutoMoney(
-                        text = "剩余日均 ${Money.formatYuanGroupedFixed(remainingDaily)}",
-                        style = TextStyle(fontSize = 11.sp),
-                        color = c.muted,
-                        modifier = Modifier.widthIn(max = 154.dp).padding(bottom = 10.dp).testTag("homeRemainingDaily"),
-                        minSize = 9.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    )
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().weight(1f).shadow(4.dp, frame).background(surface, frame)
+                .border(1.dp, border.copy(alpha = .075f), frame).padding(12.dp)) {
+                Box(Modifier.fillMaxSize().clip(well).clipToBounds().border(1.dp, border.copy(alpha = .045f), well)) {
+                    Canvas(Modifier.fillMaxSize().onSizeChanged { sceneSize = it }.semantics {
+                            contentDescription = if (atlas == null) "正在读取角色" else "爱丽丝，预算使用阶段 $displayedStage%"
+                            if (atlas == null) disabled()
+                            onClick("与爱丽丝互动") {
+                                respond(Offset(sceneSize.width * .65f, sceneSize.height * .35f), semanticClick = true)
+                                atlas != null
+                            }
+                        }
+                        .pointerInput(atlas, motion, interactive) {
+                            if (atlas != null && interactive) detectTapGestures(
+                                onPress = {
+                                    if (motion) {
+                                        pressJob?.cancel()
+                                        val generation = ++pressGeneration
+                                        pressed = true
+                                        try {
+                                            coroutineScope {
+                                                val minimumHold = launch { delay(80) }
+                                                if (tryAwaitRelease()) minimumHold.join() else minimumHold.cancel()
+                                            }
+                                        } finally { if (pressGeneration == generation) pressed = false }
+                                    } else tryAwaitRelease()
+                                },
+                                onTap = { respond(it) })
+                        }
+                        .testTag("homeCharacter")) {
+                        drawRect(Brush.verticalGradient(listOf(wellA, wellB)))
+                        val current = atlas
+                        if (current != null) {
+                            val place = current.placement(size.width, size.height, paths.getValue(displayedStage).photo, blink)
+                            // One complete original frame, without local eye overlays or frame blending.
+                            scale(pressScale.coerceIn(.965f, 1f), pivot = Offset(size.width / 2, (place.top + place.side).toFloat())) {
+                                drawImage(current.image, srcOffset = IntOffset(if (blink) current.frameWidth else 0, 0),
+                                    srcSize = IntSize(current.frameWidth, current.image.height), dstOffset = IntOffset(place.left, place.top),
+                                    dstSize = IntSize(place.side, place.side), alpha = enter.value, filterQuality = FilterQuality.Medium)
+                            }
+                            for (reward in rewards) {
+                                val p = reward.progress.value
+                                val alpha = (p / .1f).coerceAtMost(1f) * ((1f - p) / .4f).coerceAtMost(1f)
+                                val x = (reward.origin.x - rewardText.size.width / 2).coerceIn(0f, (size.width - rewardText.size.width).coerceAtLeast(0f))
+                                drawText(rewardText, topLeft = Offset(x, (reward.origin.y - 16.dp.toPx() - p * 78.dp.toPx()).coerceAtLeast(0f)), alpha = alpha)
+                            }
+                        }
+                    }
+                    val percent = when {
+                        spent == null || budget <= 0 -> "—"
+                        !motion || progress.value == target -> "${java.math.BigInteger.valueOf(spent).multiply(java.math.BigInteger.valueOf(100)).divide(java.math.BigInteger.valueOf(budget))}%"
+                        else -> "${(progress.value * 100).toLong()}%"
+                    }
+                    Text(percent, Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp),
+                        color = palette.ink, style = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(c.rule)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(progress.value.coerceIn(0f, 1f)).background(c.blue))
             }
             Spacer(Modifier.height(12.dp))
-            if (spent == null) Text("正在读取账本…", fontSize = 14.sp, color = c.muted)
-            else {
-                // Interpolate a fraction, then use exact cents at the end (large values must not lose cents to Float).
-                val shown = if (amountProgress.value >= 1f) spent else (spent * amountProgress.value.toDouble()).roundToLong()
-                EcoAutoMoney(text = Money.formatYuan(shown), fitText = Money.formatYuan(spent),
-                    style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = c.blue,
-                    modifier = Modifier.fillMaxWidth().testTag("homeSpentAmount"), minSize = 10.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                    suffix = "  /  ${Money.formatYuan(budget)}", suffixStyle = SpanStyle(color = c.muted, fontWeight = FontWeight.Normal))
+            val over = budget > 0 && spent != null && spent > budget
+            val balance = if (spent == null || budget <= 0) 0L else if (over) spent - budget else budget - spent
+            val balanceText = when {
+                spent == null -> "—"
+                budget <= 0 -> "未设置"
+                else -> Money.formatYuanGrouped(balance)
+            }
+            val shown = if (motion && amountProgress.value < 1f && spent != null && budget > 0)
+                Money.formatYuanGrouped((balance * amountProgress.value.toDouble()).roundToLong()) else balanceText
+            Column(Modifier.fillMaxWidth().background(surface, frame).border(1.dp, border.copy(alpha = .075f), frame)
+                .padding(horizontal = 18.dp, vertical = 15.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(if (over) "本月已超支" else "本月剩余", fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            color = if (dark) muted else Color(0xFF877C6F))
+                        EcoAutoMoney(shown, TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                            letterSpacing = (-.8).sp, fontFeatureSettings = "tnum"), if (over) Color(0xFFB8495C) else ink,
+                            Modifier.fillMaxWidth().testTag("homeBalance"), fitText = balanceText, minSize = 10.sp, textAlign = TextAlign.Start)
+                    }
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFFEBBF44))
+                        .clickable(role = Role.Button, onClick = onQuickAdd).semantics { contentDescription = "记一笔" },
+                        contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.size(14.dp)) {
+                            drawLine(Color(0xFF271E12), Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx())
+                            drawLine(Color(0xFF271E12), Offset(center.x, 0f), Offset(center.x, size.height), 2.dp.toPx())
+                        }
+                    }
+                }
+                Spacer(Modifier.height(13.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(5) { i ->
+                        val fraction = (((if (motion && budget > 0 && spent != null) progress.value else target) * 5) - i).coerceIn(0f, 1f)
+                        Box(Modifier.weight(1f).height(6.5.dp).background(Color(0xFFECE6DC), CircleShape)) {
+                            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(palette.fill, CircleShape))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                val foot = TextStyle(fontSize = 12.sp, fontFeatureSettings = "tnum")
+                val strong = SpanStyle(color = ink, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val used = spent?.let(Money::formatYuanGrouped) ?: "—"
+                    val limit = if (budget > 0) Money.formatYuanGrouped(budget) else "—"
+                    val left = androidx.compose.ui.text.buildAnnotatedString {
+                        append("已用 ")
+                        pushStyle(strong)
+                        append(used)
+                        pop()
+                        append(" / $limit")
+                    }
+                    EcoAutoMoney("", foot, muted, Modifier.weight(1.15f).testTag("homeSpentAmount"),
+                        minSize = 7.sp, textAlign = TextAlign.Start, richValue = left)
+                    EcoAutoMoney("剩余日均 ", foot, muted, Modifier.weight(1f).testTag("homeRemainingDaily"),
+                        minSize = 7.sp, textAlign = TextAlign.End, suffix = remainingDaily?.takeIf { budget > 0 }?.let(Money::formatYuanGroupedFixed) ?: "—", suffixStyle = strong)
+                }
             }
         }
-
     }
 }
+
+private data class PhotoPalette(val top: Color, val bottom: Color, val ink: Color, val fill: Color)
+private val palettes = mapOf(
+    0 to PhotoPalette(Color(0xFFEFF5EB), Color(0xFFDFEBD9), Color(0xFF4E6F40), Color(0xFF6F945D)),
+    25 to PhotoPalette(Color(0xFFFBF1DF), Color(0xFFF0DFC2), Color(0xFF8F5E1A), Color(0xFFD59433)),
+    50 to PhotoPalette(Color(0xFFFAF2DF), Color(0xFFEFE0BE), Color(0xFF8A6216), Color(0xFFD89E28)),
+    75 to PhotoPalette(Color(0xFFFAECEA), Color(0xFFEED6D4), Color(0xFF8F453E), Color(0xFFC86B61)),
+    100 to PhotoPalette(Color(0xFF27314A), Color(0xFF1B2338), Color(0xFFF6D992), Color(0xFFBE4C60)),
+)

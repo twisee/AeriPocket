@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.controleco.app.AccBookApp
 import com.controleco.app.ui.eco.*
-import com.controleco.app.ui.personal.actorPlacement
 import com.controleco.app.ui.theme.*
 import kotlinx.coroutines.runBlocking
 import org.junit.*
@@ -70,9 +69,8 @@ class UpperBody50PreviewTest {
                             val floor = size.height * .73f
                             drawRect(c.surfaceInset, Offset(0f, floor), Size(size.width, size.height - floor))
                             for (i in 1..9) drawLine(Color.White.copy(alpha = .3f), Offset(0f, floor + i * 35.dp.toPx()), Offset(size.width, floor + i * 35.dp.toPx()), 1f)
-                            val place = actorPlacement(size.width, size.height, 0f, 50, frame, frame / 2f, frame / 2f, closed, 0f, 0f)
                             // Fit the visible character, keeping the whole notebook and braid inside the preview.
-                            val side = minOf(place.side.toFloat(), (size.width - 24.dp.toPx()) * frame / subjectWidth).toInt()
+                            val side = minOf((size.height - 12f).coerceAtLeast(1f), size.width * 1.65f, (size.width - 24.dp.toPx()) * frame / subjectWidth).toInt()
                             val left = (size.width / 2 - subjectCenter * side / frame).toInt()
                             val top = (size.height - side - 8.dp.toPx()).toInt()
                             drawImage(atlas, srcOffset = IntOffset(if (closed) frame else 0, 0), srcSize = IntSize(frame, frame),

@@ -124,11 +124,12 @@ class Home50IntegrationUiTest {
         assertFalse("Holding visibly compresses the whole character", original.sameAs(pixels("pointer_held")))
         assertTrue("Release returns exactly to the original artwork and scale", original.sameAs(pixels("pointer_finished")))
         // Float text stays on the left, so the face reveals whether the second tap restarted the blink.
-        val face = android.graphics.Rect(155, 330, 260, 420)
+        val photo = ui.onNodeWithTag("homeCharacter").fetchSemanticsNode().boundsInRoot
+        val face = android.graphics.Rect(photo.center.x.toInt() - 45, photo.top.toInt(), photo.center.x.toInt() + 70, photo.center.y.toInt())
         fun facePixels(bitmap: Bitmap) = Bitmap.createBitmap(bitmap, face.left, face.top, face.width(), face.height())
         assertFalse("Released response really closes the eyes", facePixels(original).sameAs(facePixels(pixels("pointer_released_closed"))))
         assertTrue("Repeated tap does not prolong closed eyes", facePixels(original).sameAs(facePixels(pixels("pointer_repeat_open"))))
-        ui.onNodeWithText("¥1000.00  /  ¥2000.00").assertExists()
+        ui.onNodeWithText("已用 ¥1,000 / ¥2,000").assertExists()
         ui.onNodeWithTag("homeCharacter").performTouchInput { swipeUp() }
         ui.runOnIdle { assertEquals("Homepage vertical dragging must not navigate", 0, overviewOpens) }
         ui.mainClock.autoAdvance = true

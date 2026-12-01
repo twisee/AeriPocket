@@ -44,6 +44,7 @@ import com.controleco.app.data.budget.MonthPeriod
 import com.controleco.app.data.model.BillSource
 import com.controleco.app.data.model.ImportCommitResult
 import com.controleco.app.data.model.ParsedBill
+import com.controleco.app.data.model.resolveCategoryId
 import com.controleco.app.update.AppUpdate
 import com.controleco.app.util.AppLog
 import com.controleco.app.util.Money
@@ -1063,19 +1064,10 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
     fun commitImport(bill: ParsedBill, accountId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val cats = categoryDao.getAll()
+                val cats = categoryDao.getAll().sortedWith(compareBy(CategoryEntity::sortOrder, CategoryEntity::id))
                 val rules = merchantRuleDao.getAll()
                 val entities = bill.rows.map { row ->
-                    // 退款收入一律归「退款」分类：导入时按商户名猜出的购物/餐饮对退款行没有意义
-                    val categoryId = (if (row.refundMark == RefundMark.REFUND_INCOME) {
-                        RefundCategory.incomeCategoryId(cats)
-                    } else {
-                        MerchantRules.categoryIdFrom(rules, cats, row.type, row.counterparty, row.note)
-                            ?: cats.firstOrNull { it.type == row.type && it.name == row.guessedCategoryName }
-                            ?.id
-                            ?: cats.firstOrNull { it.type == row.type && com.controleco.app.data.db.CategoryRules.isFallbackName(it.name) }?.id
-                            ?: cats.firstOrNull { it.type == row.type }?.id
-                    })
+                    val categoryId = row.resolveCategoryId(cats, rules)
                         ?: error("缺少${if (row.type == TxType.EXPENSE) "支出" else "收入"}分类，请先在分类管理中添加")
                     TransactionEntity(
                         type = row.type,

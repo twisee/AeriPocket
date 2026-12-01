@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import com.controleco.app.diagnostics.CaptureDiagnostics
 import com.controleco.app.util.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,12 +37,18 @@ class SmsCaptureReceiver : BroadcastReceiver() {
         val messages = runCatching { Telephony.Sms.Intents.getMessagesFromIntent(intent) }
             .getOrNull()
             .orEmpty()
-        if (messages.isEmpty()) return
+        if (messages.isEmpty()) {
+            CaptureDiagnostics.record("sms", "短信接收器", "解码失败", "已收到系统广播，但没有可解码的短信")
+            return
+        }
 
         val sender = messages.firstNotNullOfOrNull { it.originatingAddress }.orEmpty()
         // 长短信会被拆成多条，按到达顺序拼接正文
         val body = buildString { messages.forEach { append(it.displayMessageBody.orEmpty()) } }
-        if (body.isBlank()) return
+        if (body.isBlank()) {
+            CaptureDiagnostics.record("sms", "短信接收器", "正文为空", "已收到系统广播，但解码后的短信正文为空")
+            return
+        }
         val eventTime = messages.firstOrNull()?.timestampMillis ?: System.currentTimeMillis()
 
         AppLog.i("Sms", "received sender=$sender len=${body.length}")
@@ -51,6 +58,8 @@ class SmsCaptureReceiver : BroadcastReceiver() {
             try {
                 CaptureCenter.onSmsReceived(sender, body, eventTime)
             } catch (e: Exception) {
+                CaptureDiagnostics.record("sms", "短信接收器", "处理失败", "短信处理发生异常",
+                    mapOf("errorType" to e.javaClass.simpleName))
                 AppLog.e("Sms", "sms handling failed", e)
             } finally {
                 // goAsync 要求尽快 finish（系统给的时间窗约 10 秒），写入完成即释放

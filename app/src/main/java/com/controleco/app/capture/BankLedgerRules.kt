@@ -3,6 +3,10 @@ package com.controleco.app.capture
 import com.controleco.app.data.db.TxType
 import com.controleco.app.util.AppLog
 import com.controleco.app.util.Money
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.abs
 
 /**
  * 银行动账文本解析（短信与银行 App 推送共用）。
@@ -21,8 +25,7 @@ import com.controleco.app.util.Money
  * 5. 短信接收器不用 goAsync()、自建 scope 从不取消，进程被杀即丢单——
  *    接收器侧改为 goAsync + IO（见 [SmsCaptureReceiver]）。
  *
- * 诚实声明（见开发日志）：两类通道都**没有真机样本**（仓库内只有微信/支付宝日志），
- * 规则按通用形态推演 + 合成单测保护；首条真实样本到手后按维护指南扩规则。
+ * 通用形态和已收集的真实银行样本由 BankLedgerRulesTest 覆盖。
  */
 object BankLedgerRules {
 
@@ -240,6 +243,28 @@ object BankLedgerRules {
         return ""
     }
 
+    // 招行跨境扣款短信：正文先给扣款完成时间，括号里的预授权时间属于另一阶段。
+    private val cmbCompletedDebit = Regex(
+        """您账户\s*(?<tail>\d{4})\s*于\s*(?<month>\d{1,2})月(?<day>\d{1,2})日\s*""" +
+            """(?<hour>\d{1,2})[:：](?<minute>\d{2})\s*在\s*(?<merchant>.+?)\s*完成扣款\s*""" +
+            """人民币\s*(?<amount>\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*元?(?=$|[\s（(，,。])""",
+    )
+
+    private fun completedDebitTime(debit: MatchResult, eventTime: Long): Long? {
+        if (eventTime <= 0) return null
+        val zone = ZoneId.systemDefault()
+        val smsYear = Instant.ofEpochMilli(eventTime).atZone(zone).year
+        val month = debit.groups["month"]!!.value.toInt()
+        val day = debit.groups["day"]!!.value.toInt()
+        val hour = debit.groups["hour"]!!.value.toInt()
+        val minute = debit.groups["minute"]!!.value.toInt()
+        // 短信正文省略年份。用最靠近短信时间的有效日期处理元旦前后送达的短信。
+        return (smsYear - 1..smsYear + 1).mapNotNull { year ->
+            runCatching { LocalDateTime.of(year, month, day, hour, minute).atZone(zone).toInstant().toEpochMilli() }
+                .getOrNull()
+        }.minByOrNull { abs(it - eventTime) }?.takeIf { it <= eventTime + EVENT_TIME_MAX_FUTURE_SKEW_MS }
+    }
+
     // ---------- 统一产出 ----------
 
     data class BankLedger(
@@ -258,6 +283,7 @@ object BankLedgerRules {
         val note: String,
         val ruleName: String,
         val dedupKey: String,
+        val completedAt: Long? = null,
     )
 
     /**
@@ -275,14 +301,19 @@ object BankLedgerRules {
     ): BankLedger? {
         val normalized = NotificationRules.normalize(text)
         if (normalized.isBlank()) return null
-        // 尾号必须在遮罩**之前**取——遮罩会把作为金额干扰源的四位数字抹掉，之后就取不到了
-        val cardTail = extractCardTail(normalized)
         val masked = NotificationRules.maskCardTails(normalized)
-
         val bankName = detectBankName(masked) ?: fallbackBankName ?: run {
             AppLog.d("Sms", "skip (no bank signature) [$masked]")
             return null
         }
+        val debit = if (bankName == "招商银行" && channelSuffix == "短信") {
+            cmbCompletedDebit.find(normalized)
+        } else {
+            null
+        }
+        // 尾号必须在遮罩之前取，避免四位数字参与动账金额匹配。
+        val debitTail = debit?.groups?.get("tail")
+        val cardTail = debitTail?.value ?: extractCardTail(normalized)
         if (isNoise(masked) || NotificationRules.isNoise(masked)) {
             AppLog.d("Sms", "skip (noise) bank=$bankName [$masked]")
             return null
@@ -291,11 +322,17 @@ object BankLedgerRules {
             AppLog.d("Sms", "skip (direction unclear) bank=$bankName [$masked]")
             return null
         }
-        val amountCents = extractAmountCents(masked) ?: run {
+        val amountCents = if (debit != null) {
+            Money.parseCents(debit.groups["amount"]!!.value)?.takeIf { it in 1..NotificationRules.MAX_AMOUNT_CENTS }
+        } else {
+            extractAmountCents(masked)
+        }
+        if (amountCents == null) {
             AppLog.d("Sms", "skip (no amount) bank=$bankName [$masked]")
             return null
         }
-        val merchant = extractMerchant(masked)
+        val merchant = debit?.groups?.get("merchant")?.value?.trim() ?: extractMerchant(masked)
+        val note = debitTail?.let { NotificationRules.maskCardTails(normalized.replaceRange(it.range, "****")) } ?: masked
         val accountLabel = if (cardTail != null) "$bankName($cardTail)" else bankName
         val kind = when {
             isRefund -> "退款"
@@ -312,9 +349,10 @@ object BankLedgerRules {
             accountLabel = accountLabel,
             sourceKey = sourceKey,
             displayLabel = "$bankName$channelSuffix",
-            note = masked.take(200),
+            note = note.take(200),
             ruleName = "$bankName$channelSuffix·$kind",
             dedupKey = NotificationRules.dedupKey(sourceKey, type, isRefund, amountCents, eventTime),
+            completedAt = debit?.let { completedDebitTime(it, eventTime) },
         )
     }
 }

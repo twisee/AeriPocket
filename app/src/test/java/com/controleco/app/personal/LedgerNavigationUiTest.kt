@@ -3,6 +3,8 @@ package com.controleco.app.personal
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.controleco.app.AccBookApp
@@ -11,6 +13,7 @@ import com.controleco.app.data.db.*
 import com.controleco.app.ui.AccBookNav
 import com.controleco.app.ui.eco.LocalAnimationsEnabled
 import com.controleco.app.ui.theme.*
+import com.controleco.app.data.budget.MonthPeriod
 import kotlinx.coroutines.runBlocking
 import org.junit.*
 import org.junit.Assert.*
@@ -26,6 +29,7 @@ import java.time.*
 class LedgerNavigationUiTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private val month = YearMonth.now()
+    private val darkTheme = mutableStateOf(false)
     private lateinit var vm: LedgerViewModel
     private fun waitFor(block: () -> Boolean) {
         try { ui.waitUntil(15000) { Shadows.shadowOf(Looper.getMainLooper()).idle(); block() } }
@@ -52,7 +56,7 @@ class LedgerNavigationUiTest {
         vm = LedgerViewModel(app)
         vm.setMonthStartDay(1)
         com.controleco.app.ui.eco.EcoToast.clear()
-        ui.setContent { AccBookTheme(accent = EcoAccent.White) { CompositionLocalProvider(LocalAnimationsEnabled provides false) { AccBookNav(vm) } } }
+        ui.setContent { AccBookTheme(darkTheme = darkTheme.value, accent = EcoAccent.White) { CompositionLocalProvider(LocalAnimationsEnabled provides false) { AccBookNav(vm) } } }
         waitFor { exists("首页") }
     }
     @After fun clearSyntheticRecords() {
@@ -137,15 +141,43 @@ class LedgerNavigationUiTest {
         waitFor { exists("演示0月5日") }
         ui.onNodeWithText("演示0月5日").assertIsDisplayed()
         ui.runOnIdle { vm.setMonthStartDay(5) }
+        val accountingMonth = MonthPeriod.monthOf(LocalDate.now(), 5)
+        val date = accountingMonth.plusMonths(1).atDay(2)
+        val zone = ZoneId.systemDefault()
+        runBlocking {
+            val app = RuntimeEnvironment.getApplication() as AccBookApp
+            app.db.transactionDao().deleteByRange(
+                date.atStartOfDay(zone).toInstant().toEpochMilli(),
+                date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            )
+        }
         openTab("概览")
         waitFor { exists("支出日历") }
         ui.onNodeWithTag("spendingCalendar").performScrollTo()
-        val date = month.plusMonths(1).atDay(2)
         ui.onNodeWithTag("spendingDay-$date").performScrollTo().performClick()
         ui.onNodeWithContentDescription("查看 ${date.monthValue}月${date.dayOfMonth}日流水").assertExists()
         ui.onNodeWithTag("confirmSpendingDay").performScrollTo().performClick()
         waitFor { exists("当天没有流水") }
-        assertEquals(month, vm.month.value)
+        assertEquals(accountingMonth, vm.month.value)
+    }
+
+    @Test fun darkLedgerDateHeaderAndBillsUseTheSameSurface() {
+        ui.runOnIdle { darkTheme.value = true }
+        openTab("流水")
+        waitFor { exists("演示0月18日") }
+        val listLeft = ui.onNodeWithTag("ledgerList").fetchSemanticsNode().boundsInWindow.left.toInt()
+        val dateCenter = ui.onNodeWithText("${month.monthValue}月18日", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInWindow.center.y.toInt()
+        val billCenter = ui.onNodeWithText("演示0月18日", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInWindow.center.y.toInt()
+        val bitmap = ui.runOnIdle {
+            val view = ui.activity.window.decorView
+            android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                .also { view.draw(android.graphics.Canvas(it)) }
+        }
+        val expected = ecoColors(dark = true, accent = EcoAccent.White).paper.toArgb()
+        assertEquals(expected, bitmap.getPixel(listLeft + 5, dateCenter))
+        assertEquals(expected, bitmap.getPixel(listLeft + 5, billCenter))
     }
     private fun shot(name: String) {
         val folder = java.io.File("build/calendar-navigation-qa").apply { mkdirs() }

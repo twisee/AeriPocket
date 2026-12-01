@@ -124,7 +124,7 @@ class HomePolishUiTest {
         ui.onNodeWithTag("aliceBudgetCard").assertExists()
         ui.onNodeWithContentDescription("更换结余卡背景").assertExists()
     }
-    @Test fun homeMoneyEndsOnExactCentsUsesAccentAndDarkBackgroundHasNoStripes() {
+    @Test fun homeBalanceEndsOnExactCentsUsesInkAndDarkBackgroundHasNoStripes() {
         var spent by mutableLongStateOf(20000000)
         var dark by mutableStateOf(true)
         var accent by mutableStateOf(EcoAccent.Sunshine)
@@ -133,21 +133,21 @@ class HomePolishUiTest {
         } }
         waitText("50%")
         waitActor()
-        waitText("¥200000.00  /  ¥400000.00")
+        waitText("¥200,000")
         ui.waitForIdle()
         ui.mainClock.autoAdvance = false
         ui.runOnIdle { spent = 20000001 }
         ui.mainClock.advanceTimeBy(200)
-        ui.onNodeWithText("¥200000.01  /  ¥400000.00").assertDoesNotExist()
+        ui.onNodeWithText("¥199,999.99").assertDoesNotExist()
         ui.mainClock.advanceTimeBy(1300)
-        ui.onNodeWithText("¥200000.01  /  ¥400000.00").assertExists()
+        ui.onNodeWithText("¥199,999.99").assertExists()
         ui.mainClock.autoAdvance = true
         for ((night, theme) in listOf(true to EcoAccent.Sunshine, false to EcoAccent.Coral)) {
             ui.runOnIdle { dark = night; accent = theme }
             ui.waitForIdle()
-            val bounds = ui.onNodeWithTag("homeSpentAmount").fetchSemanticsNode().boundsInRoot
+            val bounds = ui.onNodeWithTag("homeBalance").fetchSemanticsNode().boundsInRoot
             val rendered = shot("amount_${theme.id}_$night")
-            val expected = ecoColors(night, theme).blue.toArgb()
+            val expected = if (night) ecoColors(true, theme).ink.toArgb() else android.graphics.Color.rgb(34, 28, 22)
             var accentPixels = 0
             for (y in bounds.top.toInt() until bounds.bottom.toInt()) for (x in bounds.left.toInt() until bounds.right.toInt()) {
                 val pixel = rendered.getPixel(x, y)
@@ -156,7 +156,7 @@ class HomePolishUiTest {
                     kotlin.math.abs(android.graphics.Color.blue(pixel) - android.graphics.Color.blue(expected))
                 if (distance < 12) accentPixels++
             }
-            assertTrue("Spent money actually renders in the current accent: $theme dark=$night", accentPixels > 10)
+            assertTrue("Balance renders in the specified ink: $theme dark=$night", accentPixels > 10)
         }
         ui.runOnIdle { dark = true; accent = EcoAccent.Sunshine }
         ui.mainClock.advanceTimeBy(250)

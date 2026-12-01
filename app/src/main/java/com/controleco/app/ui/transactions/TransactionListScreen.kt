@@ -543,7 +543,9 @@ fun TransactionListScreen(
             modifier = Modifier.fillMaxWidth().padding(end = 22.dp, top = 2.dp, bottom = 4.dp),
         )
 
-        Box(Modifier.weight(1f)) {
+        val ledgerColors = MaterialTheme.eco
+        val listBackground = ledgerColors.paper.takeIf { ledgerColors.isDark }
+        Box(Modifier.weight(1f).then(listBackground?.let { Modifier.background(it) } ?: Modifier)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag("ledgerList"),
@@ -558,7 +560,7 @@ fun TransactionListScreen(
                     shownDays.forEach { day ->
                         val dayRows = grouped[day].orEmpty()
                         stickyHeader(key = "d${day.toEpochDay()}") {
-                            DayHeader(day = day, dayRows = dayRows, onClickDay = { jumpTarget = day })
+                            DayHeader(day = day, dayRows = dayRows, backgroundColor = listBackground) { jumpTarget = day }
                         }
                         if (dayRows.isEmpty()) {
                             item(key = "emptyDay-$day") {
@@ -1153,7 +1155,12 @@ private fun buildScrollMetrics(heights: HashMap<Int, Int>, total: Int): ScrollMe
 
 /** 吸顶日期头（账单页与搜索页共用）：日期胶囊 + 当日收支；[onClickDay] 为 null 时不可点（搜索页不接跳日） */
 @Composable
-internal fun DayHeader(day: LocalDate, dayRows: List<TransactionRow>, onClickDay: (() -> Unit)? = null) {
+internal fun DayHeader(
+    day: LocalDate,
+    dayRows: List<TransactionRow>,
+    backgroundColor: Color? = null,
+    onClickDay: (() -> Unit)? = null,
+) {
     val c = MaterialTheme.eco
     val today = LocalDate.now()
     val relative = when (day) {
@@ -1164,14 +1171,14 @@ internal fun DayHeader(day: LocalDate, dayRows: List<TransactionRow>, onClickDay
     val dayExpense = remember(dayRows) { dayRows.filter { it.type == TxType.EXPENSE }.sumOf { (it.amountCents - it.refundedCents).coerceAtLeast(0) } }
     val dayIncome = remember(dayRows) { dayRows.filter { it.type == TxType.INCOME }.sumOf { it.amountCents } }
     val dayBalance = dayIncome - dayExpense
+    // Keep sticky dates opaque in the dark ledger so scrolling bill text cannot show through.
+    val background = if (backgroundColor != null) Modifier.background(backgroundColor) else Modifier.background(
+        Brush.verticalGradient(listOf(c.paper, c.paper.copy(alpha = 0.96f), c.paper.copy(alpha = 0.72f))),
+    )
     Row(
         Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    listOf(c.paper, c.paper.copy(alpha = 0.96f), c.paper.copy(alpha = 0.72f)),
-                ),
-            )
+            .then(background)
             .heightIn(min = 33.dp)
             .padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
