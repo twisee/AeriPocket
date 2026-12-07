@@ -42,7 +42,7 @@ class HomePolishUiTest {
     }
     private fun waitActor() = ui.waitUntil(15000) {
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        ui.onAllNodesWithContentDescription("爱丽丝，预算使用阶段 50%").fetchSemanticsNodes().isNotEmpty()
+        ui.onAllNodesWithContentDescription("phi，预算使用阶段 50%").fetchSemanticsNodes().isNotEmpty()
     }
     private fun shot(name: String): Bitmap {
         lateinit var bitmap: Bitmap

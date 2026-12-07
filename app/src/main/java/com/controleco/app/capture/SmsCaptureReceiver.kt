@@ -51,6 +51,10 @@ class SmsCaptureReceiver : BroadcastReceiver() {
         }
         val eventTime = messages.firstOrNull()?.timestampMillis ?: System.currentTimeMillis()
 
+        if (BankLedgerRules.isBankSender(sender) || BankLedgerRules.detectBankName(body) != null) {
+            CaptureDiagnostics.record("sms", "短信接收器", "广播已送达", "系统已投递银行短信",
+                mapOf("segmentCount" to messages.size.toString(), "sourceTime" to eventTime.toString()))
+        }
         AppLog.i("Sms", "received sender=$sender len=${body.length}")
         val pendingResult = goAsync()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

@@ -14,10 +14,7 @@ import kotlin.math.abs
  *
  * 两个入口共用同一套判定：
  * - 账单页工具条：类型（全部/支出/收入）+ 分类多选，两者 AND；
- * - 搜索页：商户关键字 + 金额（精确/范围）+ 类型 + 分类，四项 AND。
- *
- * 数据源都是 ViewModel 的 `periodRows`（当前会计周期），所以这里**不做时间过滤**：
- * 搜索范围与账单页一致，就是「当前周期内」，不跨月/跨年。
+ * - 搜索页：商户关键字、金额、日期、收支类型、分类同时生效。
  */
 
 /** 收支类型筛选：三段式（全部 / 支出 / 收入），账单页与搜索页共用 */
@@ -60,13 +57,16 @@ internal data class AmountQuery(
  */
 internal fun amountQueryOf(mode: AmountMode, exactText: String, minText: String, maxText: String): AmountQuery =
     when (mode) {
-        AmountMode.EXACT -> AmountQuery(mode = mode, exactCents = Money.parseCents(exactText)?.let { abs(it) })
+        AmountMode.EXACT -> AmountQuery(mode = mode, exactCents = parseSearchAmount(exactText))
         AmountMode.RANGE -> AmountQuery(
             mode = mode,
-            minCents = Money.parseCents(minText)?.let { abs(it) },
-            maxCents = Money.parseCents(maxText)?.let { abs(it) },
+            minCents = parseSearchAmount(minText),
+            maxCents = parseSearchAmount(maxText),
         )
     }
+
+private fun parseSearchAmount(text: String): Long? =
+    runCatching { Money.parseCents(text) }.getOrNull()?.takeUnless { it == Long.MIN_VALUE }?.let(::abs)
 
 /** 商户匹配：忽略大小写与所有空白后做子串匹配（「瑞幸 咖啡」能命中「瑞幸咖啡」） */
 internal fun merchantMatches(counterparty: String, keyword: String): Boolean {
@@ -128,26 +128,46 @@ internal fun applyBillFilters(
 }
 
 /**
- * 搜索页条件：商户关键字 + 金额 + 类型 + 分类，四项 AND。
- *
- * [isActive] = 至少填了一项。一项都没填时不展示「当前周期全量」——
- * 那与账单页完全重复，也失去搜索页的意义；页面改为给一句引导文案。
+ * 搜索页条件。日期使用本地日历，开始日和结束日均包含在范围内。
  */
 internal data class BillSearchQuery(
     val keyword: String = "",
     val amount: AmountQuery = AmountQuery(),
     val type: TxFilter = TxFilter.ALL,
     val categoryIds: Set<Long> = emptySet(),
+    val fromDate: LocalDate? = null,
+    val throughDate: LocalDate? = null,
 ) {
     val isActive: Boolean
-        get() = keyword.isNotBlank() || amount.isActive || type != TxFilter.ALL || categoryIds.isNotEmpty()
+        get() = keyword.isNotBlank() || amount.isActive || type != TxFilter.ALL || categoryIds.isNotEmpty() ||
+            fromDate != null || throughDate != null
 }
 
-/** 搜索：先按类型/分类筛，再按商户/金额筛；顺序沿用 DAO 的时间倒序，不做重排 */
-internal fun searchBills(rows: List<TransactionRow>, query: BillSearchQuery, refundCategoryIds: Set<Long> = emptySet()): List<TransactionRow> {
+/** 搜索保留 DAO 的时间倒序。 */
+internal fun searchBills(
+    rows: List<TransactionRow>,
+    query: BillSearchQuery,
+    refundCategoryIds: Set<Long> = emptySet(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<TransactionRow> {
     if (!query.isActive) return emptyList()
+    val start = query.fromDate?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
+    val end = query.throughDate?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
     return applyBillFilters(rows, query.type, query.categoryIds, refundCategoryIds)
-        .filter { merchantMatches(it.counterparty, query.keyword) && amountMatches(it.amountCents, query.amount) }
+        .filter {
+            (start == null || it.timestamp >= start) && (end == null || it.timestamp < end) &&
+                merchantMatches(it.counterparty, query.keyword) && amountMatches(it.amountCents, query.amount)
+        }
+}
+
+internal data class BillTotals(val expenseCents: Long?, val incomeCents: Long?)
+
+internal fun billTotals(rows: List<TransactionRow>): BillTotals {
+    val (expenses, incomes) = rows.partition { it.type == TxType.EXPENSE }
+    return BillTotals(
+        expenses.takeIf { it.isNotEmpty() }?.sumOf { (it.amountCents - it.refundedCents).coerceAtLeast(0) },
+        incomes.takeIf { it.isNotEmpty() }?.sumOf { it.amountCents },
+    )
 }
 
 /**
@@ -165,6 +185,7 @@ internal fun billSearchKey(query: BillSearchQuery, sort: BillSort): String = bui
     append(':').append(query.amount.minCents)
     append(':').append(query.amount.maxCents)
     append('|').append(query.categoryIds.sorted().joinToString(","))
+    append('|').append(query.fromDate).append(':').append(query.throughDate)
     append('|').append(sort.name)
 }
 

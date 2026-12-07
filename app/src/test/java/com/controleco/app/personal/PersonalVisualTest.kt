@@ -6,12 +6,15 @@ import androidx.compose.ui.Modifier
 import com.controleco.app.ui.eco.EcoBottomNav
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.runtime.CompositionLocalProvider
 import com.controleco.app.AccBookApp
+import com.controleco.app.R
 import com.controleco.app.data.LedgerViewModel
 import com.controleco.app.data.db.*
 import com.controleco.app.ui.AccBookNav
@@ -48,9 +51,32 @@ class PersonalVisualTest {
     }
     private fun awaitPose(pose: Int) {
         ui.waitUntil(15000) {
-            ui.onAllNodesWithContentDescription("爱丽丝，预算使用阶段 $pose%").fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithContentDescription("phi，预算使用阶段 $pose%").fetchSemanticsNodes().isNotEmpty()
         }
         ui.waitForIdle()
+    }
+    @Test fun phiLauncherRendersItsForegroundAndSupportsThemedIcons() {
+        val app = ui.activity.application
+        Assert.assertEquals("PhiPocket", app.applicationInfo.loadLabel(app.packageManager).toString())
+        val size = 192
+        val icon = ui.activity.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        val roundIcon = ui.activity.getDrawable(R.mipmap.ic_launcher_round) as AdaptiveIconDrawable
+        Assert.assertNotNull(icon.monochrome)
+        Assert.assertNotNull(roundIcon.monochrome)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, size, size)
+        icon.draw(Canvas(bitmap))
+        val pixels = IntArray(size * size)
+        bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
+        val background = ui.activity.getColor(R.color.ic_launcher_background)
+        Assert.assertTrue(pixels.count { it == background } > 1000)
+        Assert.assertTrue(pixels.count { pixel ->
+            Color.alpha(pixel) == 255 && Color.red(pixel) > 215 &&
+                Color.green(pixel) in 135..211 && Color.blue(pixel) in 100..190
+        } > 1000)
+        val preview = File("build/personal-visual-qa/phi-launcher.png")
+        preview.parentFile?.mkdirs()
+        preview.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     @Test
     @Config(qualifiers = "w320dp-h568dp")
@@ -103,7 +129,7 @@ class PersonalVisualTest {
         // Initial loading has no 0%-stage character. The first loaded pose is 75%.
         ui.onNodeWithTag("homeCharacter").assertIsNotEnabled()
         ui.runOnIdle { stage=120000 }
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("爱丽丝，预算使用阶段 75%").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi，预算使用阶段 75%").fetchSemanticsNodes().isNotEmpty() }
         ui.waitUntil(15000) { ui.onNodeWithTag("homeCharacter").fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
         for((n, cents) in listOf(0 to 0L, 25 to 40000L, 50 to 86000L, 75 to 120000L, 100 to 160000L)) {
             ui.runOnIdle { stage=cents }
@@ -138,7 +164,7 @@ class PersonalVisualTest {
         ui.runOnIdle { homeOnly=false; vm.setMonthlyBudget(8000) }
         waitText("首页")
         waitText("75%")
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("爱丽丝，预算使用阶段 75%").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi，预算使用阶段 75%").fetchSemanticsNodes().isNotEmpty() }
         shot("app_home")
         ui.onNodeWithContentDescription("记一笔").performClick()
         waitText("记一笔")

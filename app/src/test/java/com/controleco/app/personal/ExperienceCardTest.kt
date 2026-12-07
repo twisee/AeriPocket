@@ -45,7 +45,7 @@ class ExperienceCardTest {
         ui.onNodeWithText("日常预算").performClick()
         ui.onNodeWithTag("experienceBudgetBack", useUnmergedTree = true).assertExists()
         ui.onNodeWithText("体验小金库").assertExists()
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("月夜庭院体验小金库").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi 的月夜庭院体验小金库").fetchSemanticsNodes().isNotEmpty() }
         val left = ui.onNodeWithText("本月新增", substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val right = ui.onNodeWithText("本月已用", substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(left.right <= right.left)
@@ -69,7 +69,7 @@ class ExperienceCardTest {
                 }
             }
         }
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("爱丽丝花卉卡片").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi 花卉卡片").fetchSemanticsNodes().isNotEmpty() }
         ui.waitForIdle()
         ui.mainClock.autoAdvance = false
         ui.onNodeWithTag("flippableBudgetCard").performClick()

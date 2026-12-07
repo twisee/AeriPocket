@@ -47,8 +47,7 @@ internal data class AmountCalculator(
             operand == "0" && key != "." -> key
             else -> operand + key
         }
-        if (nextOperand.substringBefore('.').length > 9) return CalculatorEdit(this, "金额最多 9 位整数")
-        if (nextOperand.substringAfter('.', "").length > 2) return CalculatorEdit(this, "最多两位小数")
+        amountInputError(nextOperand)?.let { return CalculatorEdit(this, it) }
         return bounded(prefix + nextOperand)
     }
 
@@ -97,6 +96,16 @@ internal data class AmountCalculator(
         }
 
         private fun formatCents(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
+    }
+}
+
+internal fun amountInputError(text: String, previous: String = ""): String? {
+    val integerLength = text.substringBefore('.').length
+    return when {
+        text.any { it !in '0'..'9' && it != '.' } || text.count { it == '.' } > 1 -> "请输入有效金额"
+        integerLength > 9 && integerLength >= previous.substringBefore('.').length -> "金额最多 9 位整数"
+        text.substringAfter('.', "").length > 2 -> "最多两位小数"
+        else -> null
     }
 }
 

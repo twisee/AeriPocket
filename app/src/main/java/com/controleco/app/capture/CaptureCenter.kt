@@ -137,6 +137,7 @@ object CaptureCenter {
 
     /** 稳定页面去重：带页面交易时间的结果页在短 TTL 内只处理一次（跨流程重置也有效） */
     private val recentPageCache = RecentPageCache()
+    private val jdResultWindows = RecentPageCache(ttlMs = 15 * 60_000L, clock = SystemClock::elapsedRealtime)
 
     /**
      * 同一家银行的多通道归属登记（短信 / 推送 / 页面）：见 [BankEventDedup]。
@@ -1515,7 +1516,7 @@ object CaptureCenter {
         if (!initialized || packageName == appContext.packageName) return
         if (title.isBlank() && text.isBlank() && bigText.isBlank()) return
         if (CaptureDiagnostics.enabled() && CaptureDiagnostics.scopedPackage(packageName)) {
-            val paymentLike = listOf("支付", "付款", "扣款", "消费", "收款", "到账", "退款", "交易", "账单", "扣费").any {
+            val paymentLike = listOf("支付", "付款", "扣款", "代扣", "消费", "收款", "到账", "退款", "交易", "账单", "扣费").any {
                 (title + text + bigText).contains(it)
             }
             val privateChat = packageName == NotificationRules.WECHAT && !title.contains("微信支付") && !text.startsWith("微信支付")
@@ -1982,38 +1983,92 @@ object CaptureCenter {
      * 隐私闸门在最前面：既不是已知银行号码、正文里也没有银行签名 → 立即丢弃，不解析不入库
      * （银行动账短信才有记账价值，私人短信一律不碰）。
      */
-    suspend fun onSmsReceived(sender: String, body: String, eventTime: Long) {
-        if (!initialized || body.isBlank()) return
+    suspend fun onSmsReceived(sender: String, body: String, eventTime: Long) =
+        captureBankSms(sender, body, eventTime, fromNotification = false)
+
+    fun onSmsNotificationPosted(body: String, eventTime: Long) {
+        scope.launch {
+            try {
+                captureBankSms("", body, eventTime, fromNotification = true)
+            } catch (e: Exception) {
+                CaptureDiagnostics.record("sms", "短信通知", "处理失败", "短信通知处理发生异常",
+                    mapOf("errorType" to e.javaClass.simpleName))
+                AppLog.e("Sms", "sms notification handling failed", e)
+            }
+        }
+    }
+
+    private const val SMS_NOTIFICATION_TITLE = "短信通知"
+    private const val SMS_PAIR_WINDOW_MS = 60_000L
+    private const val SMS_REPLAY_WINDOW_MS = 5 * 60_000L
+    private const val SMS_PAIR_RULE = "·短信双入口已合并"
+
+    internal suspend fun captureBankSms(
+        sender: String,
+        body: String,
+        eventTime: Long,
+        fromNotification: Boolean,
+    ) = captureCommitMutex.withLock {
+        if (!initialized || body.isBlank()) return@withLock
         if (!isSmsCaptureEnabled() || !isCaptureEnabled()) {
             AppLog.d("Sms", "skip (sms capture disabled)")
-            return
+            return@withLock
         }
         val normalized = NotificationRules.normalize(body)
-        val bankName = BankLedgerRules.detectBankName(normalized)
+        val bankName = if (fromNotification) {
+            BankLedgerRules.signedBankName(normalized) ?: return@withLock
+        } else {
+            BankLedgerRules.detectBankName(normalized)
+        }
         if (!BankLedgerRules.isBankSender(sender) && bankName == null) {
             AppLog.d("Sms", "skip (not a bank message) sender=$sender")
-            return
+            return@withLock
         }
         val sourceKey = NotificationRules.SMS_SOURCE_PREFIX + (bankName ?: sender.takeLast(5))
-        CaptureDiagnostics.record("sms", sourceKey, "已捕获", "收到银行动账短信，等待规则解析",
-            mapOf("text" to normalized, "sourceTime" to eventTime.toString(), "sender" to sender))
-        // 先落原始快照（只有银行侧短信会走到这里）；未匹配的银行短信留在捕获日志里供扩规则
-        val rawId = captureDao.insert(
-            CapturedNotificationEntity(
-                packageName = sourceKey,
-                title = "短信 $sender",
-                text = normalized.take(4000),
-                postTime = eventTime,
-                source = CaptureChannel.SMS,
-            ),
-        )
         val ledger = BankLedgerRules.parse(normalized, sourceKey, "短信", eventTime, bankName)
+        // 默认短信 App 的通知仅在签名与动账规则均命中时落库。
+        if (fromNotification && ledger == null) return@withLock
+        val raw = CapturedNotificationEntity(
+            packageName = sourceKey,
+            title = if (fromNotification) SMS_NOTIFICATION_TITLE else "短信 $sender",
+            text = normalized.take(4000),
+            postTime = eventTime,
+            source = CaptureChannel.SMS,
+        )
+        if (ledger != null && normalized.length <= 4000 && pairBankSms(raw, fromNotification)) return@withLock
+
+        CaptureDiagnostics.record("sms", sourceKey, "已捕获",
+            if (fromNotification) "从默认短信 App 的通知捕获银行动账短信" else "收到银行动账短信，等待规则解析",
+            mapOf("text" to normalized, "sourceTime" to eventTime.toString(), "sender" to sender))
+        val rawId = captureDao.insert(raw)
         if (ledger == null) {
             CaptureDiagnostics.record("sms", sourceKey, "未匹配", "银行短信未匹配动账金额规则")
             AppLog.i("Sms", "bank sms not matched (#$rawId) sender=$sender text=[${normalized.take(160)}]")
-            return
+            return@withLock
         }
         enqueueBankLedger(ledger, rawId, eventTime, CaptureChannel.SMS)
+    }
+
+    /** 两个入口按完整正文一对一合并。已配对的行保留来拦截同一来源的再次投递。 */
+    private suspend fun pairBankSms(raw: CapturedNotificationEntity, fromNotification: Boolean): Boolean {
+        val recent = captureDao.recentMatchingBankSms(
+            raw.packageName, raw.text, raw.receivedAt - SMS_REPLAY_WINDOW_MS, raw.receivedAt,
+        )
+        if (recent.any { it.title == raw.title && it.postTime == raw.postTime && it.matchedRule.isNotBlank() }) {
+            return true
+        }
+        val peer = recent.firstOrNull {
+            it.queued && !it.matchedRule.endsWith(SMS_PAIR_RULE) &&
+                raw.receivedAt - it.receivedAt <= SMS_PAIR_WINDOW_MS &&
+                it.postTime in (raw.postTime - SMS_PAIR_WINDOW_MS)..(raw.postTime + SMS_PAIR_WINDOW_MS) &&
+                (it.title == SMS_NOTIFICATION_TITLE) != fromNotification
+        } ?: return false
+        db.withTransaction {
+            captureDao.updateMatch(peer.id, peer.matchedRule + SMS_PAIR_RULE, true)
+            captureDao.insert(raw.copy(matchedRule = "同一条银行短信已记录"))
+        }
+        CaptureDiagnostics.record("sms", raw.packageName, "已合并", "系统广播和短信通知包含同一条银行短信")
+        return true
     }
 
     /**
@@ -3164,11 +3219,30 @@ object CaptureCenter {
             return
         }
 
+        val jdWindowKey = jdResultWindowKey(snapshot, candidate)
+        if (jdWindowKey != null && jdResultWindows.containsRecent(jdWindowKey)) {
+            captureDao.updateMatch(rawId, candidate.ruleName + "·同一结果窗口", true)
+            CaptureDiagnostics.record("page", packageName, "已跳过", "京东支付结果窗口已处理",
+                mapOf("windowId" to snapshot.windowId.toString()))
+            return
+        }
+        commitPageCandidate(snapshot, candidate, flow.flowInstanceId, rawId, snapshotText)
+        if (jdWindowKey != null) jdResultWindows.markIfDuplicate(jdWindowKey)
+    }
+
+    private suspend fun commitPageCandidate(
+        snapshot: PageSnapshot,
+        candidate: PageCandidate,
+        flowIdentity: String,
+        rawId: Long,
+        snapshotText: String,
+    ) {
+        val packageName = snapshot.packageName
+        val capturedAt = snapshot.captureTime
         // 同笔的"金额待补"占位条被完整页面捕获取代（占位条只用于兜底提醒，不保留）
         supersedeAmountStubs(packageName, candidate.type, capturedAt)
         // 去重键：页面候选首次生成就带流程身份（p:<uuid>），持久化后不再依赖内存分配器；
         // 同一流程复用同一个键，不同流程即使同分钟同额也不会互相覆盖。
-        val flowIdentity = flow.flowInstanceId
         val dedupKey = dedupKeyWithIdentity(candidate.dedupKey, flowIdentity)
 
         // 融合（页面 → 通知 / 同流程的后续页面）：命中即合并，不产生第二条。
@@ -4065,7 +4139,7 @@ object CaptureCenter {
             return
         }
         mainHandler.postDelayed({
-            postCaptureNotification("测试通知（AeriPocket）", "这是一条样例动账提醒 · 点击应进入待确认队列", ROUTE_PENDING)
+            postCaptureNotification("测试通知（PhiPocket）", "这是一条样例动账提醒 · 点击应进入待确认队列", ROUTE_PENDING)
             toast("延迟测试：通知已发送")
         }, 20_000L)
         onResult("已安排：20 秒后发送测试通知（可切到任意界面等待）")

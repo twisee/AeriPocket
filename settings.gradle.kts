@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AeriPocket"
+rootProject.name = "PhiPocket"
 include(":app")

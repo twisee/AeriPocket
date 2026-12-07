@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.controleco.app.BuildConfig
+import com.controleco.app.R
 import com.controleco.app.data.LedgerViewModel
 import com.controleco.app.data.budget.MonthPeriod
 import com.controleco.app.data.db.CategoryEntity
@@ -935,7 +937,7 @@ private fun MoreSection(
                 )
                 EcoRowDivider()
                 EcoRow(
-                    title = "关于AeriPocket",
+                    title = "关于 PhiPocket",
                     icon = EcoIcons.Info,
                     onClick = onAbout,
                     showChevron = true,
@@ -979,7 +981,7 @@ private fun MoreSheet(
             )
             EcoRowDivider()
             EcoRow(
-                title = "关于AeriPocket",
+                title = "关于 PhiPocket",
                 icon = EcoIcons.Info,
                 onClick = onAbout,
                 showChevron = true,
@@ -1134,7 +1136,7 @@ private fun AboutDialog(onOpenRepo: () -> Unit, onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("AeriPocket", style = EcoType.ModalTitle, color = c.ink, maxLines = 1)
+                    Text(stringResource(R.string.app_name), style = EcoType.ModalTitle, color = c.ink, maxLines = 1)
                     Spacer(Modifier.height(1.dp))
                     Text(
                         "基于 ControlECO · GPL-3.0",

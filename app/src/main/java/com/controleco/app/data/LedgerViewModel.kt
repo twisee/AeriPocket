@@ -560,6 +560,10 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
         periodRange.flatMapLatest { (start, end) -> txDao.observeRows(start, end) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val searchRows: StateFlow<List<TransactionRow>?> =
+        txDao.observeRows(Long.MIN_VALUE, Long.MAX_VALUE)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val periodTotals: StateFlow<List<TypeTotalRow>?> =
         periodRange.flatMapLatest { (start, end) -> txDao.observeTypeTotals(start, end) }

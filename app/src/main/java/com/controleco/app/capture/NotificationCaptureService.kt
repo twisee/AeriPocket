@@ -1,10 +1,13 @@
 package com.controleco.app.capture
 
 import android.app.Notification
+import android.os.Process
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import com.controleco.app.BuildConfig
+import com.controleco.app.data.db.TxType
 import com.controleco.app.util.AppLog
 
 /**
@@ -20,6 +23,28 @@ class NotificationCaptureService : NotificationListenerService() {
         CaptureCenter.markConnected(true)
         CaptureCenter.onListenerHealthy()
         NotificationListenerRecovery.checkNow()
+        recoverRecentAlipayDebits()
+    }
+
+    private fun recoverRecentAlipayDebits() {
+        if (!CaptureCenter.isCaptureEnabled() || !CaptureAppCatalog.isWatched(this, NotificationRules.ALIPAY)) return
+        val now = System.currentTimeMillis()
+        val notifications = runCatching { activeNotifications.orEmpty() }.getOrElse {
+            AppLog.w("Ntf", "active Alipay notifications unavailable", it)
+            return
+        }
+        for (sbn in notifications) {
+            if (sbn.packageName != NotificationRules.ALIPAY || now - sbn.postTime !in 0L..(5 * 60_000L) ||
+                (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+            ) continue
+            val snapshot = snapshotOf(sbn)
+            val text = snapshot.mergedText()
+            if (!NotificationRules.isAlipayCompletedDebit("${snapshot.title} $text ${snapshot.bigText}")) continue
+            val parsed = NotificationRules.parse(
+                NotificationRules.ALIPAY, snapshot.title, text, snapshot.bigText, sbn.postTime,
+            )
+            if (parsed?.type == TxType.EXPENSE) onNotificationPosted(sbn)
+        }
     }
 
     override fun onListenerDisconnected() {
@@ -35,9 +60,21 @@ class NotificationCaptureService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName == packageName) return
+        val postedPackage = sbn.packageName ?: return
+        if (postedPackage == packageName) return
         // 收到通知本身就是"监听活着"的铁证（状态显示已连接但实际假死的情况由此自愈）
         CaptureCenter.markAliveFromNotification()
+        val defaultSms = runCatching { Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull()
+        if (postedPackage == defaultSms) {
+            if (sbn.user == Process.myUserHandle() && CaptureCenter.isSmsCaptureEnabled() &&
+                CaptureCenter.isCaptureEnabled()
+            ) {
+                latestBankSmsNotification(sbn.notification, sbn.postTime, System.currentTimeMillis())?.let { sms ->
+                    CaptureCenter.onSmsNotificationPosted(sms.body, sms.eventTime)
+                }
+            }
+            return
+        }
         val snapshot = snapshotOf(sbn)
         var title = snapshot.title
         var text = snapshot.mergedText()
@@ -66,7 +103,7 @@ class NotificationCaptureService : NotificationListenerService() {
         }
 
         CaptureCenter.onNotificationPosted(
-            packageName = sbn.packageName ?: return,
+            packageName = postedPackage,
             title = title,
             text = text,
             bigText = bigText,
@@ -115,4 +152,31 @@ class NotificationCaptureService : NotificationListenerService() {
         )
     }
 
+}
+
+internal data class BankSmsNotification(val body: String, val eventTime: Long)
+
+/** 从实时发布的系统短信通知取单条新消息，避开分组摘要和会话历史。 */
+internal fun latestBankSmsNotification(notification: Notification, postedAt: Long, now: Long): BankSmsNotification? {
+    if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return null
+    val recent = -5_000L..120_000L
+    if (postedAt <= 0 || now - postedAt !in recent) return null
+    val message = runCatching {
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)?.messages?.lastOrNull()
+    }.getOrNull()
+    val eventTime = message?.timestamp ?: notification.`when`.takeIf { it > 0 } ?: postedAt
+    if (eventTime <= 0 || postedAt - eventTime !in recent) return null
+
+    val candidates = if (message != null) {
+        sequenceOf(message.text)
+    } else {
+        sequenceOf(
+            notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
+            notification.extras.getCharSequence(Notification.EXTRA_TEXT),
+        )
+    }
+    val body = candidates.filterNotNull()
+        .map { NotificationRules.normalize(it.toString()) }
+        .firstOrNull { BankLedgerRules.signedBankName(it) != null } ?: return null
+    return BankSmsNotification(body, eventTime)
 }

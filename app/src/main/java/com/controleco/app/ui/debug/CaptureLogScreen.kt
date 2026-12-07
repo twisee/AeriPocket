@@ -536,5 +536,5 @@ private fun snapshotText(row: CapturedNotificationEntity): String = buildString 
 
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("AeriPocket 捕获通知", text))
+    cm.setPrimaryClip(ClipData.newPlainText("PhiPocket 捕获通知", text))
 }

@@ -66,7 +66,7 @@ class ThemePreviewTest {
             ui.runOnIdle { accent=theme }
             ui.onAllNodesWithText("首页").onLast().performClick()
             waitText("75%")
-            ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("爱丽丝，预算使用阶段 75%").fetchSemanticsNodes().isNotEmpty() }
+            ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi，预算使用阶段 75%").fetchSemanticsNodes().isNotEmpty() }
             shot("${theme.id}_home")
             ui.onAllNodesWithText("流水").onLast().performClick()
             waitText("演示账单  不含真实消费");shot("${theme.id}_ledger")

@@ -63,6 +63,18 @@ class BankLedgerRulesTest {
     fun `cmb preauthorization alone is not a completed debit`() {
         val body = "【招商银行】您账户4837于11月27日23:18在EXAMPLE*EXAMPLE ONE完成预授权人民币30.23"
         assertNull(BankLedgerRules.parse(body, "SMS:招商银行", "短信", smsTime))
+        val freeze = "【招商银行】您账户4837于12月01日14:05在EXAMPLE*SERVICE    CC EXAMPLE.COM JPN" +
+            "预授权冻结JPY800.00（人民币33.40），请留意后续扣款通知。"
+        assertNull(BankLedgerRules.parse(freeze, "SMS:招商银行", "短信", smsTime))
+    }
+
+    @Test
+    fun `cmb foreign debit uses the RMB settlement and the completion date`() {
+        val body = """【招商银行】您账户4837于12月02日17:57在EXAMPLE*SERVICE\CC EXAMPLE.COM\CC EX完成扣款人民币33.40（交易预授权时间12月01日14:05）"""
+        val ledger = BankLedgerRules.parse(body, "SMS:招商银行", "短信", localMillis(2026, 12, 2, 17, 58))!!
+        assertEquals(3340L, ledger.amountCents)
+        assertEquals("4837", ledger.cardTail)
+        assertEquals(localMillis(2026, 12, 2, 17, 57), ledger.completedAt)
     }
 
     // ---------- 支出 ----------

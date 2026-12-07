@@ -18,6 +18,21 @@ class NotificationRulesTest {
     private fun parse(pkg: String, title: String, text: String, bigText: String = "") =
         NotificationRules.parse(pkg, title, text, bigText, postTime)
 
+    @Test
+    fun `alipay delayed debit waits for final settlement`() {
+        val alipay = NotificationRules.ALIPAY
+        val waiting = "本次行程待支付2.50元，行程结束后将自动扣款。"
+        assertNull(parse(alipay, "出行提醒", waiting))
+        assertNull(NotificationRules.parseDirectionOnly(alipay, "出行提醒", waiting))
+        assertNull(parse(alipay, "出行提醒", "本次行程未完成扣款2.50元。"))
+
+        val settled = parse(alipay, "出行提醒", "本次行程代扣成功：人民币2.50。")!!
+        assertEquals(TxType.EXPENSE, settled.type)
+        assertEquals(250L, settled.amountCents)
+        assertEquals(250L, parse(alipay, "出行提醒", "本次行程代扣成功2.50元。")?.amountCents)
+        assertNull(parse(alipay, "出行提醒", "代扣成功：订单号123456"))
+    }
+
     // ---------- 收款/入账 ----------
 
     @Test

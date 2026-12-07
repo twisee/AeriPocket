@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.controleco.app.R
@@ -66,7 +67,7 @@ fun ColdStartSplash(onFinished: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painter = painterResource(R.drawable.personal_launcher),
+            painter = painterResource(R.drawable.phi_launcher_portrait),
             contentDescription = null,
             modifier = Modifier
                 .size(104.dp)
@@ -75,7 +76,8 @@ fun ColdStartSplash(onFinished: () -> Unit) {
                     scaleX = logoScale.value
                     scaleY = logoScale.value
                 }
-                .clip(RoundedCornerShape(26.dp)),
+                .clip(RoundedCornerShape(26.dp))
+                .background(colorResource(R.color.ic_launcher_background)),
         )
     }
 }

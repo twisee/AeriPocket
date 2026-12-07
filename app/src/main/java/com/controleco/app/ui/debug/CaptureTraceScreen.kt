@@ -477,5 +477,5 @@ private fun copyTrace(context: Context, row: CaptureTraceRow) {
         if (t.bigText.isNotBlank()) appendLine("bigText=${t.bigText}")
     }
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("AeriPocket 溯源记录", text))
+    cm.setPrimaryClip(ClipData.newPlainText("PhiPocket 溯源记录", text))
 }

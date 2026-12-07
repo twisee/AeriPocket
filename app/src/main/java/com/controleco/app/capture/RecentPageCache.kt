@@ -1,6 +1,9 @@
 package com.controleco.app.capture
 
 import com.controleco.app.data.db.TxType
+import com.controleco.app.capture.page.PageCandidate
+import com.controleco.app.capture.page.PageScene
+import com.controleco.app.capture.page.PageSnapshot
 
 /**
  * 稳定页面的短期去重缓存（页面通道专用）。
@@ -45,6 +48,11 @@ internal class RecentPageCache(
         }
     }
 
+    fun containsRecent(key: String): Boolean = synchronized(lock) {
+        removeExpired(clock())
+        seenAt.containsKey(key)
+    }
+
     /** 当前缓存条数（单测验证容量有界） */
     fun size(): Int = synchronized(lock) { seenAt.size }
 
@@ -73,6 +81,17 @@ internal class RecentPageCache(
         /** 去重窗口：覆盖同一页面的重复采样与流程重置后的再次识别 */
         const val DEFAULT_TTL_MS = 5 * 60_000L
     }
+}
+
+/** 京东旧支付结果窗口回到前台时可能换流程 ID，但仍是同一个 Android 窗口。 */
+internal fun jdResultWindowKey(snapshot: PageSnapshot, candidate: PageCandidate): String? {
+    val activity = "com.jingdong.app.mall.bundle.cashierfinish.view.CashierUserContentCompleteActivity"
+    if (snapshot.packageName != "com.jingdong.app.mall" || snapshot.windowId < 0 ||
+        (snapshot.activity != activity && snapshot.className != activity) ||
+        candidate.scene != PageScene.PAYMENT_SUCCESS || candidate.type != TxType.EXPENSE ||
+        candidate.isRefund
+    ) return null
+    return "${snapshot.windowId}|${candidate.orderId.orEmpty()}|${candidate.amountCents}"
 }
 
 /**

@@ -1,8 +1,10 @@
 package com.controleco.app.ui.transactions
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +23,13 @@ import com.controleco.app.ui.eco.EcoFilterStrip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,11 +44,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -369,37 +384,100 @@ fun EditTransactionScreen(vm: LedgerViewModel, txId: Long, onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EditAmountSheet(initialCents: Long?, onDismiss: () -> Unit, onApply: (Long) -> Unit) {
     val initialAmount = initialCents?.let(Money::formatCents).orEmpty()
     var calculator by remember { mutableStateOf(AmountCalculator(initialAmount, isResult = true)) }
+    val amountField = rememberTextFieldState(initialAmount)
+    val textMeasurer = rememberTextMeasurer()
+    val focusManager = LocalFocusManager.current
+    var editingDigits by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val c = MaterialTheme.eco
+    val currency = Money.symbol
+
+    fun currentCalculator(): AmountCalculator {
+        val text = amountField.text.toString()
+        return if (text == calculator.displayAmount) calculator else AmountCalculator(text)
+    }
 
     EcoSheet(title = "金额计算", onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            calculator.formula?.let {
+            currentCalculator().formula?.let {
                 Text(it, style = EcoType.PageNote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            EcoAutoMoney(
-                text = Money.symbol + calculator.displayAmount.ifEmpty { "0" },
-                style = EcoType.EditAmount.copy(fontSize = 48.sp),
-                color = c.ink,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val style = EcoType.EditAmount.copy(fontSize = 48.sp, color = c.ink, textAlign = TextAlign.Center)
+                val display = currency + amountField.text.toString().ifEmpty { "0" }
+                val measured = textMeasurer.measure(display, style, softWrap = false).size.width
+                val fittedSize = (48f * minOf(1f, constraints.maxWidth.toFloat() / measured.coerceAtLeast(1))).sp
+                BasicTextField(
+                    state = amountField,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { editingDigits = it.isFocused }
+                        .semantics { contentDescription = "金额数字" },
+                    textStyle = style.copy(fontSize = fittedSize),
+                    cursorBrush = SolidColor(c.ink),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, showKeyboardOnFocus = false),
+                    inputTransformation = InputTransformation {
+                        val newText = asCharSequence().toString()
+                        val previous = originalText.toString()
+                        if (newText != previous) {
+                            val normalized = if (newText.startsWith('.')) "0$newText" else newText
+                            if (amountInputError(normalized, previous) != null) {
+                                revertAllChanges()
+                            } else if (normalized != newText) {
+                                replace(0, 0, "0")
+                            }
+                        }
+                    },
+                    outputTransformation = OutputTransformation {
+                        replace(0, 0, if (length == 0) currency + "0" else currency)
+                    },
+                )
+            }
             error?.let { Text(it, style = TxErrorStyle, color = c.clay) }
         }
         Spacer(Modifier.height(12.dp))
         CalculatorKeypad(onKey = { key ->
-            val edit = calculator.press(key)
-            calculator = edit.state
-            error = edit.error
+            val snapshot = currentCalculator()
+            val isDigitEdit = key == "⌫" || key == "." || (key.length == 1 && key[0] in '0'..'9')
+            if (editingDigits && isDigitEdit) {
+                val text = amountField.text.toString()
+                val selection = amountField.selection
+                val start = if (key == "⌫" && selection.collapsed) (selection.min - 1).coerceAtLeast(0) else selection.min
+                val replacement = if (key == "⌫") "" else key
+                val next = text.replaceRange(start, selection.max, replacement)
+                val leadingZero = next.startsWith('.')
+                val normalized = if (leadingZero) "0$next" else next
+                error = amountInputError(normalized, text)
+                if (error == null && next != text) {
+                    amountField.edit {
+                        replace(start, selection.max, replacement)
+                        if (leadingZero) replace(0, 0, "0")
+                        this.selection = TextRange(start + replacement.length + (if (leadingZero) 1 else 0))
+                    }
+                    calculator = AmountCalculator(normalized)
+                } else if (error == null && !selection.collapsed) {
+                    amountField.edit { this.selection = TextRange(selection.max) }
+                }
+            } else {
+                if (editingDigits) focusManager.clearFocus(force = true)
+                val edit = snapshot.press(key)
+                calculator = edit.state
+                error = edit.error
+                amountField.setTextAndPlaceCursorAtEnd(calculator.displayAmount)
+            }
         })
         Spacer(Modifier.height(12.dp))
         EcoPrimaryButton(text = "确认金额", onClick = {
-            val calculation = calculator.result
+            val snapshot = currentCalculator()
+            val calculation = snapshot.result
             // 已有账单可能超过计算器的输入上限，原金额仍可保留。
-            val value = if (calculator.input == initialAmount) initialCents else calculation.cents
+            val value = if (snapshot.input == initialAmount) initialCents else calculation.cents
             if (value != null && value > 0L) onApply(value)
             else error = calculation.error ?: "金额须大于零"
         })

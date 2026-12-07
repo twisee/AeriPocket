@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -214,31 +215,56 @@ fun TxSelectField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TxDateField(
-    date: LocalDate,
+    date: LocalDate?,
     onPick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
     height: Dp = 43.dp,
     radius: Dp = 11.dp,
-    icon: ImageVector = EcoIcons.Calendar,
+    icon: ImageVector? = EcoIcons.Calendar,
+    placeholder: String = "选择日期",
+    minDate: LocalDate? = null,
+    maxDate: LocalDate? = null,
+    onClear: (() -> Unit)? = null,
 ) {
     val c = MaterialTheme.eco
     var show by remember { mutableStateOf(false) }
     if (show) {
+        val selectable = remember(minDate, maxDate) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                    val day = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                    return (minDate == null || day >= minDate) && (maxDate == null || day <= maxDate)
+                }
+                override fun isSelectableYear(year: Int): Boolean =
+                    (minDate == null || year >= minDate.year) && (maxDate == null || year <= maxDate.year)
+            }
+        }
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            initialSelectedDateMillis = date?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+            initialDisplayedMonthMillis = (date ?: minDate ?: maxDate ?: LocalDate.now())
+                .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = selectable,
         )
         DatePickerDialog(
             onDismissRequest = { show = false },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = state.selectedDateMillis != null, onClick = {
                     state.selectedDateMillis?.let { ms ->
                         onPick(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate())
                     }
                     show = false
                 }) { Text("确定") }
             },
-            dismissButton = { TextButton(onClick = { show = false }) { Text("取消") } },
+            dismissButton = {
+                if (date != null && onClear != null) {
+                    TextButton(onClick = {
+                        onClear()
+                        show = false
+                    }) { Text("清除日期") }
+                }
+                TextButton(onClick = { show = false }) { Text("取消") }
+            },
         ) {
             DatePicker(state = state)
         }
@@ -261,13 +287,15 @@ fun TxDateField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                date.format(TxDateFormatter),
+                date?.format(TxDateFormatter) ?: placeholder,
                 style = EcoType.Input,
-                color = c.ink,
+                color = if (date == null) c.quiet else c.ink,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            Icon(icon, contentDescription = "选择日期", tint = c.muted, modifier = Modifier.size(15.dp))
+            if (icon != null) {
+                Icon(icon, contentDescription = "选择日期", tint = c.muted, modifier = Modifier.size(15.dp))
+            }
         }
     }
 }

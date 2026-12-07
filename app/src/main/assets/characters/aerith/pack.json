@@ -20,10 +20,10 @@
       "response": "好好吃饭，也记得照顾预算。",
       "minBudgetPercent": 20,
       "photo": {
-        "height": 0.88,
-        "maxWidth": 1.16,
+        "height": 1.0,
+        "maxWidth": 1.03,
         "offsetX": 0,
-        "offsetY": 0.005
+        "offsetY": 0
       }
     },
     {
@@ -56,9 +56,9 @@
       "response": "先歇一下，一起看看剩下的预算吧。",
       "minBudgetPercent": 80,
       "photo": {
-        "height": 0.92,
-        "maxWidth": 1.18,
-        "offsetX": 0.02,
+        "height": 1.0,
+        "maxWidth": 1.03,
+        "offsetX": 0,
         "offsetY": 0
       }
     }

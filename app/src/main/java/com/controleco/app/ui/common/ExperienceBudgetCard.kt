@@ -36,7 +36,7 @@ private val ExperienceMoneyFont = FontFamily(Font(R.font.caveat))
 @Volatile private var cachedExperienceArtwork: ImageBitmap? = null
 private val experienceArtworkLock = Any()
 private fun loadExperienceArtwork(context: android.content.Context): ImageBitmap = cachedExperienceArtwork ?: synchronized(experienceArtworkLock) {
-    cachedExperienceArtwork ?: context.assets.open("characters/aerith/card_experience_moon.png").use {
+    cachedExperienceArtwork ?: context.assets.open("characters/phi/card_experience_moon.png").use {
         BitmapFactory.decodeStream(it).asImageBitmap().also { image -> cachedExperienceArtwork = image }
     }
 }
@@ -83,7 +83,7 @@ private fun ExperienceBudgetBack(available: Long, added: Long, used: Long) {
     val support = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, color = ink)
     Box(Modifier.fillMaxWidth().height(197.dp).clip(RoundedCornerShape(28.dp))
         .background(Color(0xFFD9D2F4)).testTag("experienceBudgetBack")) {
-        art?.let { Image(it, "月夜庭院体验小金库", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        art?.let { Image(it, "phi 的月夜庭院体验小金库", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         Column(Modifier.fillMaxSize().padding(17.dp)) {
             Text("体验小金库", style = support, modifier = Modifier.align(Alignment.End))
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {

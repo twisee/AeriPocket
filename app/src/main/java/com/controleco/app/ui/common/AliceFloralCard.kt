@@ -44,7 +44,7 @@ internal val BalanceCoverShape = RoundedCornerShape(22.dp)
 
 internal enum class AliceCoverArt(val filename: String, val lightWash: Color) {
     BUDGET("card_75_flowers.png", Color(0xFFFFF8FA)),
-    LEDGER("card_ledger_market.webp", Color(0xFFFFF6EE)),
+    LEDGER("card_ledger_market.webp", Color(0xFFF3F6FB)),
     OVERVIEW("card_overview_desk.webp", Color(0xFFF4F2FF)),
 }
 
@@ -53,7 +53,7 @@ private object FloralArtworkCache {
     fun peek(context: Context, art: AliceCoverArt) = synchronized(images) { images[context.applicationContext]?.get(art) }
     fun load(context: Context, art: AliceCoverArt): ImageBitmap {
         peek(context, art)?.let { return it }
-        val image = context.assets.open("characters/aerith/${art.filename}").use {
+        val image = context.assets.open("characters/phi/${art.filename}").use {
             BitmapFactory.decodeStream(it).asImageBitmap()
         }
         return synchronized(images) {
@@ -62,7 +62,7 @@ private object FloralArtworkCache {
     }
 }
 
-/** The approved floral artwork is already blurred behind the clear character. No bottom scrim. */
+/** A translucent wash provides contrast for the labels over the illustrated cover. */
 @Composable
 internal fun AliceFloralBackground(modifier: Modifier = Modifier, art: AliceCoverArt = AliceCoverArt.BUDGET) {
     val context = LocalContext.current
@@ -73,9 +73,9 @@ internal fun AliceFloralBackground(modifier: Modifier = Modifier, art: AliceCove
     }
     Box(modifier.background(MaterialTheme.eco.surfaceInset)) {
         artwork?.let { Image(it, when (art) {
-            AliceCoverArt.BUDGET -> "爱丽丝花卉卡片"
-            AliceCoverArt.LEDGER -> "爱丽丝在集市接小票"
-            AliceCoverArt.OVERVIEW -> "爱丽丝在书桌翻阅账本"
+            AliceCoverArt.BUDGET -> "phi 花卉卡片"
+            AliceCoverArt.LEDGER -> "phi 在雪景中拿着小票"
+            AliceCoverArt.OVERVIEW -> "phi 在书桌翻阅账本"
         }, Modifier.fillMaxSize().testTag("aliceFloralArtwork"),
             alignment = Alignment.CenterEnd, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High) }
         val wash = if (dark) Color(0xFF231821) else art.lightWash

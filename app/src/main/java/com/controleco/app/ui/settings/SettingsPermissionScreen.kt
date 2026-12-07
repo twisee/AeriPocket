@@ -231,8 +231,8 @@ private fun NotificationSection(vm: LedgerViewModel, resumeTick: Int, onOpenNoti
             "通知监听开启教程",
             listOf(
                 "安卓 13+ 侧载应用需先解锁：应用信息 → 右上角「⋯」→ 允许受限制的设置" +
-                    "（否则通知使用权列表里找不到或开不了 AeriPocket）。",
-                "系统设置中搜索「通知使用权 / 通知访问」→ 找到 AeriPocket → 打开开关。",
+                    "（否则通知使用权列表里找不到或开不了 PhiPocket）。",
+                "系统设置中搜索「通知使用权 / 通知访问」→ 找到 PhiPocket → 打开开关。",
                 "回到本页状态应显示「已连接」；付款后可在捕获日志看到通知快照。",
                 "若长时间无记录：重启手机 → 打开应用再看状态（部分机型需重新开关一次）。",
             ),
@@ -302,9 +302,9 @@ private fun A11ySection(vm: LedgerViewModel, resumeTick: Int, onOpenAccessibilit
             "无障碍开启教程",
             listOf(
                 "安卓 13+ 侧载应用需先解锁：应用信息 → 右上角「⋯」→ 允许受限制的设置" +
-                    "（否则无障碍列表里找不到或开不了 AeriPocket）。",
+                    "（否则无障碍列表里找不到或开不了 PhiPocket）。",
                 a11yPathFor(Brand.current()),
-                "打开「AeriPocket 支付页面采集」开关；系统弹 10 秒倒计时确认属正常（小米十秒盾）。",
+                "打开「PhiPocket 支付页面采集」开关；系统弹 10 秒倒计时确认属正常（小米十秒盾）。",
                 "回到本页状态应显示「已连接」；付款后在捕获日志的「页面」通道能看到页面快照。",
             ),
         )
@@ -338,7 +338,7 @@ private fun ScreenReaderSection(vm: LedgerViewModel, resumeTick: Int, onOpenAcce
         SettingsTutorial(
             "什么时候才需要随选朗读",
             listOf(
-                "正常情况下不需要：只要「AeriPocket 支付页面采集」开着，微信页面就能读到。",
+                "正常情况下不需要：只要「PhiPocket 支付页面采集」开着，微信页面就能读到。",
                 "如果捕获日志里微信一直是「页面为空」，再开启随选朗读（Select to Speak）兜底；" +
                     "找不到时在系统设置里搜索「随选朗读」。",
                 "TalkBack 也可以替代随选朗读；它同样会朗读屏幕内容，按需选择。",
@@ -387,7 +387,7 @@ private fun OverlaySection(vm: LedgerViewModel, resumeTick: Int, onOpenOverlayPe
                 "卡片打开时这笔账已经记好：改金额/分类/账户后关掉卡片即同步修改；" +
                     "点「忽略」删除这笔；关掉卡片（或长时间不操作）＝保留这笔。",
                 "若开关为灰色不可开：安卓 13+ 需先做「允许受限制的设置」（见通知监听教程第 1 步）。",
-                "小米/澎湃额外需要「后台弹出界面」类权限：设置 → 应用管理 → AeriPocket → 权限 → 后台弹出界面，允许。",
+                "小米/澎湃额外需要「后台弹出界面」类权限：设置 → 应用管理 → PhiPocket → 权限 → 后台弹出界面，允许。",
                 "付款后若 Logcat 有 confirm card shown 但看不到卡片：是支付保护中心/支付保险箱拦截，" +
                     "见保活设置；可在开发者功能里用「悬浮确认卡（立即）」测试。",
             ),
@@ -424,7 +424,7 @@ private fun BankSection(vm: LedgerViewModel, resumeTick: Int) {
         ActivityResultContracts.RequestPermission(),
     ) { ok ->
         EcoToast.show(
-            if (ok) "短信权限已授予，银行动账短信将进入待确认" else "未授予短信权限，银行动账短信无法记录",
+            if (ok) "短信权限已授予，可通过系统广播接收银行动账短信" else "未授予短信权限，无法接收系统短信广播",
             if (ok) EcoPillTone.Good else EcoPillTone.Warn,
         )
     }
@@ -457,7 +457,8 @@ private fun BankSection(vm: LedgerViewModel, resumeTick: Int) {
                 "只接收新到的短信，不读取历史短信、不需要成为默认短信应用。",
                 "只有银行号码（95588 等）或带【银行名】签名的短信会被解析；" +
                     "其他短信在采集层直接丢弃，内容不会入库。",
-                "关闭本开关或撤销权限后，短信通道立即失效。",
+                "开启通知使用权后，也可通过默认短信 App 的新通知捕获带银行签名的动账短信。",
+                "关闭本开关会停止记录银行动账短信。",
             ),
         )
     }

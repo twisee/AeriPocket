@@ -5,6 +5,7 @@ import com.controleco.app.data.db.TransactionRow
 import com.controleco.app.data.db.TxSource
 import com.controleco.app.data.db.TxType
 import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -16,6 +17,25 @@ import org.junit.Test
  * 金额一律按「分」比较，绝对值参与匹配（列表里支出显示成负数，用户照着输入负数也要能搜到）。
  */
 class BillFiltersTest {
+
+    @Test fun dateAndAmountFiltersUseInclusiveLocalCalendarDays() {
+        val zone = ZoneId.of("America/New_York")
+        val day = LocalDate.of(2026, 3, 8)
+        val first = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val after = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val before = row(1, counterparty = "奶茶").copy(timestamp = first - 1)
+        val start = row(2, counterparty = "奶茶").copy(timestamp = first)
+        val end = row(3, counterparty = "奶茶").copy(timestamp = after - 1)
+        val next = row(4, counterparty = "奶茶").copy(timestamp = after)
+        val differentAmount = row(5, counterparty = "奶茶", amountCents = 200).copy(timestamp = first)
+        val query = BillSearchQuery(
+            keyword = "奶茶", amount = AmountQuery(exactCents = 100), fromDate = day, throughDate = day,
+        )
+        val rows = listOf(before, start, end, next, differentAmount)
+        assertEquals(listOf(start, end), searchBills(rows, query, zone = zone))
+        assertEquals(listOf(start, end, next), searchBills(rows, query.copy(throughDate = null), zone = zone))
+        assertEquals(listOf(before, start, end), searchBills(rows, query.copy(fromDate = null), zone = zone))
+    }
 
     @Test fun refundCategoryShowsPartialAndFullRefundedOriginals() {
         val partial = row(1, counterparty = "coffee").copy(refundedCents = 20)

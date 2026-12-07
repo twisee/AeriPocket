@@ -154,13 +154,13 @@ class RefinementUiTest {
         shot("profile-budget-native")
         ui.onNodeWithText("日常预算").performClick()
         ui.onNodeWithTag("experienceBudgetBack", useUnmergedTree = true).assertExists()
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("月夜庭院体验小金库").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi 的月夜庭院体验小金库").fetchSemanticsNodes().isNotEmpty() }
         shot("vault-native")
         ui.runOnIdle { page = 2 }
         ui.waitUntil(15000) { ui.onAllNodesWithText("本月花费").fetchSemanticsNodes().isNotEmpty() }
         ui.waitUntil(15000) { ui.onAllNodesWithText("¥90.00").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("本月结余").assertDoesNotExist()
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("爱丽丝在集市接小票").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi 在雪景中拿着小票").fetchSemanticsNodes().isNotEmpty() }
         shot("ledger-spending-native")
         ui.onNodeWithText("年", useUnmergedTree = true).performClick()
         ui.onNodeWithText("本年花费").assertExists()
@@ -183,7 +183,7 @@ class RefinementUiTest {
         ui.onNodeWithText("概览").performClick()
         ui.waitUntil(15000) { ui.onAllNodesWithText("本年结余").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(ledgerCover, cover.getUnclippedBoundsInRoot())
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("爱丽丝在书桌翻阅账本").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi 在书桌翻阅账本").fetchSemanticsNodes().isNotEmpty() }
         shot("overview-balance-native")
     }
 

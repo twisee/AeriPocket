@@ -282,6 +282,15 @@ object NotificationRules {
         "已支付", "支付成功", "付款成功", "支付完成", "交易成功", "已付款", "扣款成功", "已扣款", "扣费成功",
         "已扣费", "消费成功",
     )
+    private const val ALIPAY_DEBIT_COMPLETE = "扣款成功|完成扣款|已扣款|已扣费|扣费成功|代扣成功"
+    private val alipayDebitComplete = Regex(ALIPAY_DEBIT_COMPLETE)
+    private val alipayDebitPending = listOf(
+        "未完成扣款", "未扣款", "未扣费", "将自动扣款", "将为你扣款", "预计扣款", "预授权冻结",
+        "待扣款", "待支付", "待付款", "扣款中", "支付中", "结果查询中", "扣款失败", "扣费失败", "代扣失败",
+    )
+
+    internal fun isAlipayCompletedDebit(text: String): Boolean =
+        alipayDebitComplete.containsMatchIn(text) && alipayDebitPending.none { text.contains(it) }
 
     /**
      * 微信支出方向词：**只认测试锁定过的三种**（`已支付` / `已扣费` / `自动扣费`）。
@@ -332,6 +341,7 @@ object NotificationRules {
         if (looksLikeGroupedSummary(raw)) return null
         val body = normalize(raw)
         if (body.isBlank()) return null
+        if (packageName == ALIPAY && alipayDebitPending.any { body.contains(it) }) return null
         // 微信身份闸门（只影响微信）：聊天/营销通知不进"输入金额"补录流程
         if (!wechatIdentityOk(packageName, title, text, bigText)) {
             AppLog.d("Ntf", "skip wechat non-pay notice (identity gate) pkg=$packageName title=[$title] body=$body")
@@ -349,7 +359,7 @@ object NotificationRules {
         val expense = if (packageName == WECHAT) {
             wechatExpenseWords.any { body.contains(it) }
         } else {
-            expensePhrases.any { body.contains(it) }
+            expensePhrases.any { body.contains(it) } || (packageName == ALIPAY && isAlipayCompletedDebit(body))
         }
         val type = when {
             income && !expense -> TxType.INCOME
@@ -376,6 +386,9 @@ object NotificationRules {
     private val incomeAmount =
         Regex("""(?:收款|到账|入账|收入|向你付款|付款给你|转账给你|收到一笔)[^\d￥¥.]{0,8}${AMT}元""")
     private val expenseAmount = Regex("""(?:已支付|支付成功|支出|消费|付款|扣款|扣费)[^\d￥¥.]{0,8}${AMT}元""")
+    private val alipayDebitAmount = Regex(
+        """(?:$ALIPAY_DEBIT_COMPLETE)\s*[:：]?\s*(?:(?:人民币|¥)\s*${AMT}(?!\d|[.,]\d)|${AMT}\s*元)""",
+    )
     private val refundAmount = Regex("""(?:退款|退回)[^\d￥¥.]{0,8}${AMT}元""")
 
     /**
@@ -458,8 +471,12 @@ object NotificationRules {
 
         // 完整的支付宝支出积分模板先按专用规则解析，不放宽其他通知的营销过滤。
         if (packageName == ALIPAY) {
+            if (alipayDebitPending.any { body.contains(it) }) return null
             parseAlipayPointsExpense(text, bigText, body, postTime)?.let { return it }
         }
+        val completedAlipayDebitAmount = if (packageName == ALIPAY) {
+            alipayDebitAmount.find(body)?.let { it.groups[1]?.value ?: it.groups[2]?.value }
+        } else null
 
         // 微信身份闸门（只影响微信）：非「微信支付」服务通知只进捕获日志，不入队/不入账
         if (!wechatIdentityOk(packageName, title, text, bigText)) {
@@ -467,7 +484,7 @@ object NotificationRules {
             return null
         }
 
-        if (isNoise(body)) {
+        if (isNoise(body) && completedAlipayDebitAmount == null) {
             AppLog.d("Ntf", "skip noise pkg=$packageName body=$body")
             return null
         }
@@ -492,7 +509,8 @@ object NotificationRules {
         } else {
             body.contains("已支付") || body.contains("支付成功") || body.contains("支出") ||
                 body.contains("消费") || body.contains("付款") || body.contains("扣款") ||
-                body.contains("扣费") || body.contains("支付凭证")
+                body.contains("扣费") || body.contains("支付凭证") ||
+                (packageName == ALIPAY && isAlipayCompletedDebit(body))
         }
 
         val type: TxType
@@ -524,7 +542,8 @@ object NotificationRules {
         // 关键词后跟营销文案的干扰（真实样本"你有一笔0.01元的支出，领1元生活缴费红包"
         // 曾被正向正则抓走红包的"1元"，识别成 ¥1.00）
         val reversed = if (wechat) wechatReversedAmount else reversedAmount
-        val amountText = reversed.find(body)?.groupValues?.get(1)
+        val debitAmount = completedAlipayDebitAmount.takeIf { type == TxType.EXPENSE && !isRefund }
+        val amountText = debitAmount ?: reversed.find(body)?.groupValues?.get(1)
             ?: primary.find(body)?.groupValues?.get(1)
             ?: (if (fallbackAllowed) currencyAmount.find(body)?.groupValues?.get(1) else null)
         if (amountText == null) {

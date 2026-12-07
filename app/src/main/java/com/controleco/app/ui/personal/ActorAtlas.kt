@@ -27,12 +27,15 @@ internal data class ActorAtlas(
     val closedAnchor: Float,
 ) {
     fun placement(width: Float, height: Float, photo: PhotoFraming, closed: Boolean): ActorPlacement {
-        val side = minOf(height * photo.height, width * photo.maxWidth).roundToInt().coerceAtLeast(1)
-        val registration = if (closed) (openAnchor - closedAnchor) * side / frameWidth else 0f
+        val aspect = frameWidth.toFloat() / image.height
+        val drawHeight = minOf(height * photo.height, width * photo.maxWidth / aspect)
+        val drawWidth = (drawHeight * aspect).roundToInt().coerceAtLeast(1)
+        val frameHeight = drawHeight.roundToInt().coerceAtLeast(1)
+        val registration = if (closed) (openAnchor - closedAnchor) * drawWidth / frameWidth else 0f
         return ActorPlacement(
-            ((width - side) / 2 + width * photo.offsetX + registration).roundToInt(),
-            (height - side + height * photo.offsetY).roundToInt(),
-            side,
+            ((width - drawWidth) / 2 + width * photo.offsetX + registration).roundToInt(),
+            (height - frameHeight + height * photo.offsetY).roundToInt(),
+            drawWidth, frameHeight,
         )
     }
 
@@ -40,7 +43,7 @@ internal data class ActorAtlas(
         fun load(context: Context, path: String): ActorAtlas {
             val bitmap = context.assets.open(path).use { BitmapFactory.decodeStream(it) }
             val frameWidth = bitmap.width / 2
-            require(bitmap.width == bitmap.height * 2) { "Character atlas must contain two square frames" }
+            require(bitmap.width % 2 == 0) { "Character atlas must contain two equal-width frames" }
             val pixels = IntArray(bitmap.width * bitmap.height)
             bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
             // Align the body's alpha-weighted horizontal centre, excluding the expressive face.
@@ -58,4 +61,4 @@ internal data class ActorAtlas(
     }
 }
 
-internal data class ActorPlacement(val left: Int, val top: Int, val side: Int)
+internal data class ActorPlacement(val left: Int, val top: Int, val width: Int, val height: Int)

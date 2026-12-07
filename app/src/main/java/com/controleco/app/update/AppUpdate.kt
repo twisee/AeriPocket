@@ -124,7 +124,7 @@ object AppUpdate {
      */
     fun checkNow(context: Context, onResult: (String?) -> Unit) {
         if (BuildConfig.APPLICATION_ID != "com.controleco.app") {
-            onResult("请前往 AeriPocket 的 GitHub 发布页下载更新")
+            onResult("请前往 GitHub 发布页下载 PhiPocket 更新")
             return
         }
         val app = context.applicationContext

@@ -107,6 +107,12 @@ object BankLedgerRules {
         return bankNames.firstOrNull { text.contains(it.first) }?.second
     }
 
+    /** 短信通知兜底只处理正文以完整银行签名开头的消息。 */
+    internal fun signedBankName(text: String): String? {
+        val signature = signatureRegex.matchAt(text, 0)?.groupValues?.get(1) ?: return null
+        return bankNames.firstOrNull { it.first == signature }?.second
+    }
+
     /**
      * 某个标准银行名的全部写法（标准名 + 别名，如 招商银行 ⇄ 招行）：账户名推测用——
      * 用户账户常起名"招行卡""工行"，只比对标准名会匹配不上。
@@ -310,6 +316,9 @@ object BankLedgerRules {
             cmbCompletedDebit.find(normalized)
         } else {
             null
+        }
+        if (bankName == "招商银行" && debit == null && normalized.contains("预授权冻结")) {
+            return null
         }
         // 尾号必须在遮罩之前取，避免四位数字参与动账金额匹配。
         val debitTail = debit?.groups?.get("tail")

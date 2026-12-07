@@ -1,8 +1,14 @@
 package com.controleco.app.capture
 
 import com.controleco.app.data.db.TxType
+import com.controleco.app.capture.page.JdPageParser
+import com.controleco.app.capture.page.PageFlowTracker
+import com.controleco.app.capture.page.PageNode
+import com.controleco.app.capture.page.PageParseResult
+import com.controleco.app.capture.page.PageSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,6 +25,32 @@ class RecentPageCacheTest {
         ttlMs = RecentPageCache.DEFAULT_TTL_MS,
         clock = { now },
     )
+
+    @Test
+    fun `resuming the same JD window six minutes later deduplicates without hiding another order`() {
+        val cache = RecentPageCache(ttlMs = 15 * 60_000L, clock = { now })
+        val first = PageSnapshot(
+            packageName = "com.jingdong.app.mall",
+            activity = "com.jingdong.app.mall.bundle.cashierfinish.view.CashierUserContentCompleteActivity",
+            windowId = 31059,
+            captureTime = now,
+            nodes = listOf("支付成功", "京东支付¥14.8", "查看订单", "返回").map { PageNode(text = it) },
+        )
+        fun parse(snapshot: PageSnapshot) = (JdPageParser.parse(snapshot,
+            PageFlowTracker().flow(snapshot.packageName)) as PageParseResult.Candidate).candidate
+
+        val firstCandidate = parse(first)
+        val firstKey = jdResultWindowKey(first, firstCandidate)!!
+        assertFalse(cache.containsRecent(firstKey))
+        cache.markIfDuplicate(firstKey)
+
+        now += 6 * 60_000L
+        val resumed = first.copy(captureTime = now, nodes = first.nodes + PageNode(text = "下单抽抽乐"))
+        assertTrue(cache.containsRecent(jdResultWindowKey(resumed, parse(resumed))!!))
+        assertFalse(cache.containsRecent(jdResultWindowKey(resumed.copy(windowId = 31061), parse(resumed))!!))
+        assertFalse(cache.containsRecent(jdResultWindowKey(resumed, parse(resumed).copy(orderId = "another"))!!))
+        assertNull(jdResultWindowKey(resumed.copy(windowId = -1), parse(resumed)))
+    }
 
     private fun key(
         packageName: String = NotificationRules.WECHAT,

@@ -1,0 +1,66 @@
+{
+  "name": "phi",
+  "frameLayout": "two equal columns: resting expression, tap expression",
+  "poses": [
+    {
+      "threshold": 0,
+      "atlas": "pose_0.png",
+      "response": "新的一月，慢慢安排就好。",
+      "minBudgetPercent": 0,
+      "photo": {
+        "height": 0.97,
+        "maxWidth": 1.43,
+        "offsetX": 0,
+        "offsetY": -0.006
+      }
+    },
+    {
+      "threshold": 25,
+      "atlas": "pose_25.png",
+      "response": "这次的东西都在这里，记一笔吧。",
+      "minBudgetPercent": 20,
+      "photo": {
+        "height": 1.0,
+        "maxWidth": 1.03,
+        "offsetX": 0.012,
+        "offsetY": 0
+      }
+    },
+    {
+      "threshold": 50,
+      "atlas": "pose_50_upper_body.png",
+      "response": "停下来看看账本，再安排接下来的花销。",
+      "minBudgetPercent": 40,
+      "photo": {
+        "height": 0.96,
+        "maxWidth": 1.45,
+        "offsetX": -0.028,
+        "offsetY": 0
+      }
+    },
+    {
+      "threshold": 75,
+      "atlas": "pose_75.png",
+      "response": "嗯……这笔真的需要现在买吗？",
+      "minBudgetPercent": 60,
+      "photo": {
+        "height": 0.81,
+        "maxWidth": 1.26,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    },
+    {
+      "threshold": 100,
+      "atlas": "pose_100.png",
+      "response": "先歇一下，一起看看剩下的预算吧。",
+      "minBudgetPercent": 80,
+      "photo": {
+        "height": 1.0,
+        "maxWidth": 1.055,
+        "offsetX": 0.023,
+        "offsetY": 0.007
+      }
+    }
+  ]
+}

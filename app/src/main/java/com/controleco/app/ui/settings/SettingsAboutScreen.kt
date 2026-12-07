@@ -2,6 +2,7 @@ package com.controleco.app.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.controleco.app.BuildConfig
+import com.controleco.app.R
 import com.controleco.app.ui.common.EcoIcons
 import com.controleco.app.ui.common.SettingsDivider
 import com.controleco.app.ui.common.SettingsNote
@@ -82,7 +87,7 @@ private val LICENSES = listOf(
 )
 
 /**
- * 设置 → 关于AeriPocket：品牌 hero + 隐私承诺 + 版本/构建/仓库 + 独立仓库入口。
+ * 设置 → 关于 PhiPocket：品牌 hero + 隐私承诺 + 版本/构建/仓库 + 独立仓库入口。
  *
  * 「检查更新」沿用全局更新流程：AppUpdate 发现新版本后写入 updateAvailable，
  * 由 Activity 级的更新对话框负责下载进度与「安装未知应用」授权闸（installGate），
@@ -103,7 +108,7 @@ fun SettingsAboutScreen(onBack: () -> Unit) {
         Unit
     }
 
-    SettingsPage(micro = "ABOUT", title = "关于AeriPocket", onBack = onBack) {
+    SettingsPage(micro = "ABOUT", title = "关于 PhiPocket", onBack = onBack) {
         AboutHero()
 
         SettingsSection(title = "隐私与安全", aside = "LOCAL ONLY")
@@ -236,7 +241,6 @@ fun SettingsAboutScreen(onBack: () -> Unit) {
 
 @Composable
 private fun AboutHero() {
-    val c = MaterialTheme.eco
     EcoHeroCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -253,21 +257,23 @@ private fun AboutHero() {
                 Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(Brush.linearGradient(listOf(c.accentGradA, c.accentGradC)))
+                    .background(colorResource(R.color.ic_launcher_background))
                     .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    EcoIcons.Leaf,
-                    contentDescription = "AeriPocket",
-                    tint = c.onAccent,
-                    modifier = Modifier.size(26.dp),
+                Image(
+                    painter = painterResource(R.drawable.phi_launcher_portrait),
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize().graphicsLayer {
+                        scaleX = 1.5f
+                        scaleY = 1.5f
+                    },
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "AeriPocket",
+                    stringResource(R.string.app_name),
                     style = EcoType.RowTitle.copy(
                         fontSize = 17.sp,
                         lineHeight = 22.sp,

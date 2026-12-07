@@ -172,7 +172,7 @@ internal class DiagnosticFiles(
                     zip.putNextEntry(ZipEntry(name)); zip.write(body.toByteArray(Charsets.UTF_8)); zip.closeEntry()
                 }
                 entry("manifest.json", DiagnosticPrivacy.maskJson(metadata).toString(2))
-                entry("请先阅读.txt", "AeriPocket 记账诊断包\n包含通知/页面文字、金额、商户、规则与状态。手机号、卡号、邮箱和长号码已尽力遮罩，仍可能有其他个人信息，请手动决定分享对象。\n按 time（毫秒时间戳）关联 events/ 下的 JSONL；eventId/session/flowId/identity 用于关联同笔捕获，不能仅凭同额推断同笔。\n检查 manifest.json 的 droppedEvents/writeFailures/evictedChunks/damagedLines。无事件不能证明没有付款；可能是通知关闭、服务被系统终止或系统未提供页面文字。心跳只在应用进程存活时产生。\n")
+                entry("请先阅读.txt", "PhiPocket 记账诊断包\n包含通知/页面文字、金额、商户、规则与状态。手机号、卡号、邮箱和长号码已尽力遮罩，仍可能有其他个人信息，请手动决定分享对象。\n按 time（毫秒时间戳）关联 events/ 下的 JSONL；eventId/session/flowId/identity 用于关联同笔捕获，不能仅凭同额推断同笔。\n检查 manifest.json 的 droppedEvents/writeFailures/evictedChunks/damagedLines。无事件不能证明没有付款；可能是通知关闭、服务被系统终止或系统未提供页面文字。心跳只在应用进程存活时产生。\n")
                 files().forEach { file ->
                     zip.putNextEntry(ZipEntry("events/" + file.name))
                     // Re-mask at export as a second boundary, and omit damaged JSONL lines.

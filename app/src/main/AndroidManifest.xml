@@ -28,6 +28,9 @@
 
     <!-- 各品牌自启动/安全中心页面包可见性（Android 11+ 显式跳转其他应用组件需要声明） -->
     <queries>
+        <intent>
+            <action android:name="android.provider.Telephony.SMS_DELIVER" />
+        </intent>
         <package android:name="com.miui.securitycenter" />
         <package android:name="com.huawei.systemmanager" />
         <package android:name="com.hihonor.systemmanager" />
@@ -66,7 +69,7 @@
             android:name="android.app.shortcuts"
             android:resource="@xml/shortcuts" />
 
-        <!-- 分享入口：把账单文件（csv/xlsx）分享到 AeriPocket → 落盘缓存 → 跳账单导入并预解析 -->
+        <!-- 分享入口：把账单文件（csv/xlsx）分享到 PhiPocket → 落盘缓存 → 跳账单导入并预解析 -->
         <activity
             android:name=".ShareImportActivity"
             android:exported="true"
@@ -112,7 +115,7 @@
         <service
             android:name=".capture.NotificationCaptureService"
             android:exported="false"
-            android:label="通知捕获"
+            android:label="@string/notification_capture_service_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -125,7 +128,7 @@
           它只继承、不新增任何采集逻辑；事件处理与节点读取全部在
           `com.controleco.app.capture.AccBookAccessibilityService`（见 docs/无障碍页面捕获兼容性.md）。
           APK 内**只有这一个**页面采集组件：父类不再单独声明，避免出现两套同时运行的服务。
-          系统设置里显示的名称/说明来自 @string/a11y_service_label / a11y_service_description（AeriPocket 自己）。
+          系统设置里显示的名称/说明来自 @string/a11y_service_label / a11y_service_description（PhiPocket 自己）。
         -->
         <service
             android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakService"

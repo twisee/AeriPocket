@@ -227,7 +227,7 @@ fun AccBookNav(
                 onBack = { navController.popBackStack() },
             )
         }
-        // 账单搜索页：范围是当前会计周期（与账单页同一份 periodRows），结果点行进编辑页
+        // 账单搜索页查询全部历史，点结果进入编辑页。
         composable("search") {
             TransactionSearchScreen(
                 vm = vm,
@@ -342,7 +342,7 @@ fun AccBookNav(
         composable("settings/about") {
             SettingsAboutScreen(onBack = { navController.popBackStack() })
         }
-        // 帮助页：内容源 docs/说明/软件说明.md（设置 → 关于 → 帮助 进入，入口在「关于AeriPocket」行之上）
+        // 帮助页：内容源 docs/说明/软件说明.md（设置 → 关于 → 帮助 进入，入口在「关于PhiPocket」行之上）
         composable("settings/help") {
             SettingsHelpScreen(onBack = { navController.popBackStack() })
         }

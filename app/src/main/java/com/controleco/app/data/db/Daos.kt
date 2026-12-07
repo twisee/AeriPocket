@@ -410,6 +410,16 @@ interface CaptureDao {
     @Query("SELECT * FROM captured_notifications WHERE source = :source ORDER BY id DESC LIMIT :limit")
     fun observeRecentBySource(source: CaptureChannel, limit: Int): Flow<List<CapturedNotificationEntity>>
 
+    @Query(
+        """SELECT * FROM captured_notifications
+           WHERE source = 'SMS' AND packageName = :packageName AND text = :body
+             AND receivedAt BETWEEN :since AND :through
+           ORDER BY id DESC""",
+    )
+    suspend fun recentMatchingBankSms(
+        packageName: String, body: String, since: Long, through: Long,
+    ): List<CapturedNotificationEntity>
+
     @Query("DELETE FROM captured_notifications WHERE receivedAt < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long)
 

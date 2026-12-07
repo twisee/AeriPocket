@@ -19,19 +19,23 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.random.Random
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.controleco.app.R
 import com.controleco.app.data.LedgerViewModel
 import com.controleco.app.data.budget.Budget
 import com.controleco.app.ui.eco.LocalAnimationsEnabled
@@ -41,6 +45,7 @@ import com.controleco.app.util.Money
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,7 +53,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.roundToLong
 
-private class TapReward(val origin: Offset) {
+private class TapPetals(val origin: Offset) {
+    val phase = Random.nextFloat() * 6.28f
     val progress = Animatable(0f)
 }
 
@@ -74,13 +80,13 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
     var entryPlayed by remember { mutableStateOf(false) }
     val target = if (budget > 0 && spent != null) spent.toFloat() / budget else 0f
     val paths = remember {
-        val json = context.assets.open("characters/aerith/pack.json").bufferedReader().use { JSONObject(it.readText()) }
+        val json = context.assets.open("characters/phi/pack.json").bufferedReader().use { JSONObject(it.readText()) }
         val poses = json.getJSONArray("poses")
         (0 until poses.length()).associate { i ->
             poses.getJSONObject(i).let {
                 val poseId = it.getInt("threshold")
                 val photo = it.getJSONObject("photo")
-                poseId to ActorPoseSpec("characters/aerith/" + it.getString("atlas"),
+                poseId to ActorPoseSpec("characters/phi/" + it.getString("atlas"),
                     it.optInt("minBudgetPercent", poseId),
                     PhotoFraming(photo.getDouble("height").toFloat(), photo.getDouble("maxWidth").toFloat(),
                         photo.getDouble("offsetX").toFloat(), photo.getDouble("offsetY").toFloat()))
@@ -104,10 +110,15 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
     var pressGeneration by remember { mutableIntStateOf(0) }
     var reactionJob by remember { mutableStateOf<Job?>(null) }
     var pressJob by remember { mutableStateOf<Job?>(null) }
-    val rewards = remember { mutableStateListOf<TapReward>() }
+    val rewards = remember { mutableStateListOf<TapPetals>() }
     val rewardJobs = remember { mutableSetOf<Job>() }
-    val rewardText = rememberTextMeasurer().measure("+1￥", TextStyle(
-        color = if (displayedStage == 100) Color(0xFFFCE29C) else Color(0xFFA45E73), fontSize = 22.sp, fontWeight = FontWeight.Medium))
+    // Unit-size outline, transformed for each falling petal.
+    val petal = remember { Path().apply {
+        moveTo(0f, 1f)
+        cubicTo(-.9f, .35f, -.8f, -.45f, .18f, -1f)
+        cubicTo(.78f, -.75f, .8f, .38f, 0f, 1f)
+        close()
+    } }
     val pressScale by animateFloatAsState(if (pressed && motion) .965f else 1f,
         animationSpec = tween(if (pressed) 90 else 220, easing = FastOutSlowInEasing), label = "character-press")
     val blink = idleBlink || responseBlink
@@ -119,26 +130,37 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
             pressed = true
             pressJob = scope.launch { try { delay(80) } finally { if (pressGeneration == generation) pressed = false } }
         }
-        val reward = TapReward(origin)
+        val reward = TapPetals(origin)
         // Decorative only: this never touches the ledger or the budget.
-        if (rewards.size >= 24) rewards.removeAt(0)
+        if (rewards.size >= 4) rewards.removeAt(0)
         rewards.add(reward)
         val job = scope.launch {
-            try { reward.progress.animateTo(1f, tween(1050, easing = LinearEasing)) }
+            try { reward.progress.animateTo(1f, tween(1250, easing = LinearEasing)) }
             finally { rewards.remove(reward) }
         }
         rewardJobs.add(job)
         job.invokeOnCompletion { rewardJobs.remove(job) }
-        if (!responding) {
+        val pose = displayedStage
+        if (!responding && pose != 100) {
+            val closedDuration = when (pose) {
+                0 -> 155L
+                25 -> 300L
+                50 -> 165L
+                else -> 290L
+            }
+            val repetitions = if (pose == 50) 2 else 1
             responding = true
             responseBlink = idleBlink
             idleBlink = false
             reactionJob = scope.launch {
                 try {
                     delay(65)
-                    responseBlink = true
-                    delay(455)
-                    responseBlink = false
+                    repeat(repetitions) { index ->
+                        if (index > 0) delay(115)
+                        responseBlink = true
+                        delay(closedDuration)
+                        responseBlink = false
+                    }
                     delay(130)
                 } finally { responseBlink = false; responding = false }
             }
@@ -167,6 +189,8 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
         }.also { cache[stage] = it }
         if (atlas === loaded) { enter.snapTo(1f); return@LaunchedEffect }
         if (motion && atlas != null) enter.animateTo(0f, tween(160))
+        reactionJob?.cancelAndJoin()
+        idleBlink = false
         atlas = loaded
         displayedStage = stage
         if (motion) enter.animateTo(1f, tween(380)) else enter.snapTo(1f)
@@ -177,7 +201,11 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
             try {
                 if (motion) while (true) {
                     delay(4300)
-                    if (!responding) { idleBlink = true; delay(130); idleBlink = false }
+                    if (!responding && displayedStage != 25 && displayedStage != 100) {
+                        idleBlink = true
+                        delay(130)
+                        idleBlink = false
+                    }
                 } else awaitCancellation()
             } finally {
                 interactive = false
@@ -216,7 +244,7 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
             .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 93.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("AeriPocket", color = if (dark) ink else Color(0xFF261F19), fontSize = 18.sp,
+                Text(stringResource(R.string.app_name), color = if (dark) ink else Color(0xFF261F19), fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
                 Text("${month} 月账期", modifier = Modifier.background(surface.copy(alpha = .84f), CircleShape)
                     .border(1.dp, border.copy(alpha = .10f), CircleShape).padding(horizontal = 11.dp, vertical = 4.dp),
@@ -227,9 +255,9 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
                 .border(1.dp, border.copy(alpha = .075f), frame).padding(12.dp)) {
                 Box(Modifier.fillMaxSize().clip(well).clipToBounds().border(1.dp, border.copy(alpha = .045f), well)) {
                     Canvas(Modifier.fillMaxSize().onSizeChanged { sceneSize = it }.semantics {
-                            contentDescription = if (atlas == null) "正在读取角色" else "爱丽丝，预算使用阶段 $displayedStage%"
+                            contentDescription = if (atlas == null) "正在读取角色" else "phi，预算使用阶段 $displayedStage%"
                             if (atlas == null) disabled()
-                            onClick("与爱丽丝互动") {
+                            onClick("与 phi 互动") {
                                 respond(Offset(sceneSize.width * .65f, sceneSize.height * .35f), semanticClick = true)
                                 atlas != null
                             }
@@ -256,17 +284,31 @@ internal fun PersonalHome(spent: Long?, budget: Long, remainingDaily: Long? = nu
                         val current = atlas
                         if (current != null) {
                             val place = current.placement(size.width, size.height, paths.getValue(displayedStage).photo, blink)
-                            // One complete original frame, without local eye overlays or frame blending.
-                            scale(pressScale.coerceIn(.965f, 1f), pivot = Offset(size.width / 2, (place.top + place.side).toFloat())) {
+                            // Both expressions share the same outline and alignment.
+                            scale(pressScale.coerceIn(.965f, 1f), pivot = Offset(size.width / 2, (place.top + place.height).toFloat())) {
                                 drawImage(current.image, srcOffset = IntOffset(if (blink) current.frameWidth else 0, 0),
                                     srcSize = IntSize(current.frameWidth, current.image.height), dstOffset = IntOffset(place.left, place.top),
-                                    dstSize = IntSize(place.side, place.side), alpha = enter.value, filterQuality = FilterQuality.Medium)
+                                    dstSize = IntSize(place.width, place.height), alpha = enter.value, filterQuality = FilterQuality.Medium)
                             }
                             for (reward in rewards) {
-                                val p = reward.progress.value
-                                val alpha = (p / .1f).coerceAtMost(1f) * ((1f - p) / .4f).coerceAtMost(1f)
-                                val x = (reward.origin.x - rewardText.size.width / 2).coerceIn(0f, (size.width - rewardText.size.width).coerceAtLeast(0f))
-                                drawText(rewardText, topLeft = Offset(x, (reward.origin.y - 16.dp.toPx() - p * 78.dp.toPx()).coerceAtLeast(0f)), alpha = alpha)
+                                repeat(2) { index ->
+                                    val t = ((reward.progress.value - index * .075f) / .925f).coerceIn(0f, 1f)
+                                    val direction = if (index == 0) -1f else 1f
+                                    val phase = reward.phase + index
+                                    val sway = sin(phase + t * 5.2f) - sin(phase)
+                                    val dx = direction * (3f + 9f * t + 10f * sway)
+                                    val dy = (21f * t + 56f * t * t) * (1f - index * .22f)
+                                    val radius = (6.5f - index * 1.5f).dp.toPx()
+                                    val alpha = minOf(1f, t * 12f, (1f - t) * 4f)
+                                    val position = reward.origin + Offset(dx.dp.toPx(), dy.dp.toPx())
+                                    withTransform({
+                                        translate(position.x, position.y)
+                                        rotate(direction * (18f + t * 84f + 14f * sway), Offset.Zero)
+                                        scale(radius * (.58f + .32f * cos(phase + 4f * t)), radius, Offset.Zero)
+                                    }) {
+                                        drawPath(petal, if (index == 0) Color(0xFFD58393) else Color(0xFFE8A4AB), alpha)
+                                    }
+                                }
                             }
                         }
                     }
@@ -346,5 +388,5 @@ private val palettes = mapOf(
     25 to PhotoPalette(Color(0xFFFBF1DF), Color(0xFFF0DFC2), Color(0xFF8F5E1A), Color(0xFFD59433)),
     50 to PhotoPalette(Color(0xFFFAF2DF), Color(0xFFEFE0BE), Color(0xFF8A6216), Color(0xFFD89E28)),
     75 to PhotoPalette(Color(0xFFFAECEA), Color(0xFFEED6D4), Color(0xFF8F453E), Color(0xFFC86B61)),
-    100 to PhotoPalette(Color(0xFF27314A), Color(0xFF1B2338), Color(0xFFF6D992), Color(0xFFBE4C60)),
+    100 to PhotoPalette(Color(0xFFEBE7EF), Color(0xFFEBE7EF), Color(0xFF685771), Color(0xFFBE4C60)),
 )

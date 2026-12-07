@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -26,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.controleco.app.BuildConfig
+import com.controleco.app.R
 import com.controleco.app.ui.common.EcoIcons
 import com.controleco.app.ui.common.HelpOnboarding
 import com.controleco.app.ui.common.SettingsNote
@@ -52,7 +55,7 @@ fun SettingsHelpScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { HelpOnboarding.markViewed(context) }
 
     SettingsPage(micro = "HELP", title = "帮助", onBack = onBack) {
-        SettingsNote("适用于 AeriPocket 1.6.2 · 设置中的功能名称与当前版本一致。")
+        SettingsNote("适用于 ${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}")
         SettingsSection(title = "页面操作", aside = "NAVIGATION")
         HelpEntryBlock(entry = HelpEntry(title = "左右滑动切换主页面", icon = EcoIcons.Home, paragraphs = listOf(
             "主页面按首页、流水、概览、我的排列。手指向左拖进入下一页，向右拖返回上一页；首页向右拖只回弹。底部导航也可直接切页，页面原有滚动与筛选状态会保留。",

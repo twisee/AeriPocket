@@ -60,6 +60,8 @@ import androidx.compose.ui.platform.testTag
 import com.controleco.app.ui.eco.LocalAnimationsEnabled
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -933,7 +935,7 @@ private fun CoverSheet(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                Triple(CoverStyleStore.NIGHT, "爱丽丝", listOf(c.heroC, c.heroA)),
+                Triple(CoverStyleStore.NIGHT, "phi", listOf(c.heroC, c.heroA)),
                 Triple(CoverStyleStore.MIST, "薄雾", listOf(Color(0xFFE7ECE5), Color(0xFFF1F0E7))),
                 Triple(CoverStyleStore.CLAY, "陶土", listOf(Color(0xFF5E2F2A), Color(0xFF8E5241))),
             ).forEach { (id, label, colors) ->
@@ -1159,6 +1161,7 @@ internal fun DayHeader(
     day: LocalDate,
     dayRows: List<TransactionRow>,
     backgroundColor: Color? = null,
+    showYear: Boolean = false,
     onClickDay: (() -> Unit)? = null,
 ) {
     val c = MaterialTheme.eco
@@ -1168,9 +1171,8 @@ internal fun DayHeader(
         today.minusDays(1) -> "昨天"
         else -> dayOfWeekZh(day.dayOfWeek)
     }
-    val dayExpense = remember(dayRows) { dayRows.filter { it.type == TxType.EXPENSE }.sumOf { (it.amountCents - it.refundedCents).coerceAtLeast(0) } }
-    val dayIncome = remember(dayRows) { dayRows.filter { it.type == TxType.INCOME }.sumOf { it.amountCents } }
-    val dayBalance = dayIncome - dayExpense
+    val totals = remember(dayRows) { billTotals(dayRows) }
+    val dayBalance = (totals.incomeCents ?: 0L) - (totals.expenseCents ?: 0L)
     // Keep sticky dates opaque in the dark ledger so scrolling bill text cannot show through.
     val background = if (backgroundColor != null) Modifier.background(backgroundColor) else Modifier.background(
         Brush.verticalGradient(listOf(c.paper, c.paper.copy(alpha = 0.96f), c.paper.copy(alpha = 0.72f))),
@@ -1195,7 +1197,7 @@ internal fun DayHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "${day.monthValue}月${day.dayOfMonth}日",
+                (if (showYear) "${day.year}年" else "") + "${day.monthValue}月${day.dayOfMonth}日",
                 style = EcoType.Pill.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
                 color = c.blueDeep,
             )
@@ -1219,12 +1221,14 @@ internal fun BillListItem(
     showDate: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    showYear: Boolean = false,
 ) {
     BillRow(
         row = row,
         selecting = selecting,
         selected = selected,
         showDate = showDate,
+        showYear = showYear,
         onClick = onClick,
         onLongClick = onLongClick,
     )
@@ -1248,6 +1252,7 @@ internal fun BillRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     showDate: Boolean = false,
+    showYear: Boolean = false,
 ) {
     val c = MaterialTheme.eco
     val isExpense = row.type == TxType.EXPENSE
@@ -1255,12 +1260,17 @@ internal fun BillRow(
         Instant.ofEpochMilli(row.timestamp).atZone(ZoneId.systemDefault())
     }
     val time = remember(dateTime) { dateTime.toLocalTime().format(timeFormatter) }
-    val datePrefix = if (showDate) "${dateTime.monthValue}月${dateTime.dayOfMonth}日" else null
+    val datePrefix = if (showDate) {
+        (if (showYear) "${dateTime.year}年" else "") + "${dateTime.monthValue}月${dateTime.dayOfMonth}日"
+    } else null
     val texts = billRowText(row.counterparty, row.categoryName, time, row.note, datePrefix)
     Row(
         Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .then(if (selecting) Modifier.semantics {
+                stateDescription = if (selected) "已勾选" else "未勾选"
+            } else Modifier)
             .heightIn(min = 56.dp)
             .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

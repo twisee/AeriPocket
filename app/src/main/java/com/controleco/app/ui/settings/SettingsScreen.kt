@@ -269,7 +269,7 @@ fun SettingsScreen(
 
         SettingsSection(title = "关于", aside = "ABOUT / 关于")
         SettingsPane {
-            // 帮助在「关于AeriPocket」之上：说明属于使用指南，先于版本信息出现
+            // 帮助在「关于 PhiPocket」之上：说明属于使用指南，先于版本信息出现
             SettingsRow(
                 title = "帮助",
                 subtitle = "预算口径 / 自动记账 / 常见问题",
@@ -280,7 +280,7 @@ fun SettingsScreen(
             )
             SettingsDivider()
             SettingsRow(
-                title = "关于AeriPocket",
+                title = "关于 PhiPocket",
                 icon = EcoIcons.Info,
                 iconTint = MaterialTheme.eco.jade,
                 trail = "v${BuildConfig.VERSION_NAME}",

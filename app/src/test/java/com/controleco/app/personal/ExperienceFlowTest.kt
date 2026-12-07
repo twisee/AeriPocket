@@ -58,7 +58,7 @@ class ExperienceFlowTest {
         ui.waitForIdle()
         ui.onNodeWithText("日常预算").performClick()
         ui.onNodeWithTag("experienceBudgetBack", useUnmergedTree = true).assertExists()
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("月夜庭院体验小金库").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("phi 的月夜庭院体验小金库").fetchSemanticsNodes().isNotEmpty() }
         ui.runOnIdle {
             val view = ui.activity.window.decorView
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
